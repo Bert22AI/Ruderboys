@@ -1,0 +1,152 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Bootshaus – gemeinsam rudern</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%2312343f'/%3E%3Cpath d='M4 19h24c-3 5-21 5-24 0z' fill='%23e4572e'/%3E%3Cpath d='M11 6l10 19' stroke='%23fff' stroke-width='2.4' stroke-linecap='round'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/barlow-condensed@5.1.1/600.css">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/barlow-condensed@5.1.1/700.css">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/barlow@5.1.1/400.css">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/barlow@5.1.1/600.css">
+<link rel="stylesheet" href="style.css">
+<script type="importmap">
+{ "imports": {
+  "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.min.js",
+  "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
+} }
+</script>
+<script defer src="https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js"></script>
+</head>
+<body class="in-lobby">
+<canvas id="scene" aria-label="Ruderstrecke"></canvas>
+
+<main id="lobby">
+  <h1>Gemeinsam rudern</h1>
+  <p class="lead">Jeder auf seinem Concept2, alle auf demselben See.</p>
+
+  <form id="joinForm" autocomplete="off">
+    <div class="row">
+      <label class="grow">Dein Name
+        <input id="name" maxlength="18" required placeholder="So sehen dich die anderen">
+      </label>
+      <fieldset>
+        <legend>Bootsfarbe</legend>
+        <div id="colors"></div>
+      </fieldset>
+    </div>
+
+    <fieldset class="water">
+      <legend>Dein Gefährt</legend>
+      <div id="crafts"></div>
+    </fieldset>
+    <fieldset class="water">
+      <legend>Gewässer <em>(wer den Raum öffnet, wählt für alle)</em></legend>
+      <div id="lakes"></div>
+    </fieldset>
+
+    <div class="device" id="device">
+      <div>
+        <strong id="deviceTitle">Concept2 verbinden</strong>
+        <span id="deviceText">Am PM5 „Connect“ antippen, dann hier verbinden.</span>
+      </div>
+      <button type="button" id="connect">Verbinden</button>
+    </div>
+    <button type="button" class="link" id="demo">Ohne Rudergerät ausprobieren</button>
+
+    <div class="actions">
+      <label>Raumcode
+        <input id="code" maxlength="6" placeholder="Leer = neuer Raum" spellcheck="false">
+      </label>
+      <button class="primary" id="enter">Raum öffnen</button>
+    </div>
+    <button type="button" class="link" id="solo">Allein rudern, ohne Raum</button>
+  </form>
+  <p id="lobbyError" role="alert"></p>
+</main>
+
+<div id="hud" hidden>
+  <div id="mirror" aria-hidden="true"><span>Spiegel: voraus</span></div>
+
+  <section id="roomBox">
+    <div class="code"><span id="roomCode"></span><button id="copy">Link kopieren</button></div>
+    <p id="roomStatus" role="status"></p>
+    <div id="mapBox" hidden>
+      <canvas id="map" width="480" height="340" role="img" aria-label="Karte des Sees mit allen Booten"></canvas>
+      <p><b id="lap"></b><span id="lapLeft"></span></p>
+    </div>
+  </section>
+
+  <section id="board" aria-label="Boote">
+    <ol id="boats"></ol>
+    <button id="catchUp" hidden>Zur Gruppe aufschließen</button>
+  </section>
+
+  <div id="metrics">
+  <section aria-label="Tempo">
+    <div class="big"><b id="mPace">–:––</b><span>/ 500 m</span></div>
+    <div><b id="mSpm">0</b><span>Schläge/min</span></div>
+  </section>
+  <section aria-label="Leistungswerte">
+    <div><b id="mWatts">0</b><span>Watt</span></div>
+    <div><b id="mDist">0</b><span id="mDistLabel">Meter</span></div>
+    <div><b id="mTime">0:00</b><span>Zeit</span></div>
+    <div id="hrBox" hidden><b id="mHr">0</b><span>Puls</span></div>
+    <div class="curve"><canvas id="curve" width="240" height="88"></canvas><span>Kraftkurve</span></div>
+  </section>
+  </div>
+
+  <nav id="tools">
+    <button id="bView" title="Taste V">Ansicht: Ego</button>
+    <button id="bTheme" title="Taste L">Licht: Morgen</button>
+    <button id="bCraft">Gefährt: Rennboot</button>
+    <button id="bSound" aria-pressed="false">Ton aus</button>
+    <button id="bPacer">Tempoboot</button>
+    <button id="bRace" class="primary">Rennen</button>
+    <button id="bErg">Concept2 verbinden</button>
+    <button id="bLeave">Verlassen</button>
+  </nav>
+
+  <div id="demoCtl" hidden>
+    <button id="slower" aria-label="Langsamer">−</button>
+    <span id="demoPace"></span>
+    <button id="faster" aria-label="Schneller">+</button>
+    <button id="demoPause">Pause</button>
+  </div>
+
+  <div id="countdown" aria-live="assertive" hidden></div>
+  <div id="toast" role="status" hidden></div>
+</div>
+
+<a id="osm" href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener" hidden>Kartendaten © OpenStreetMap-Mitwirkende</a>
+
+<dialog id="raceDlg">
+  <form method="dialog">
+    <h2>Rennen starten</h2>
+    <p>Alle Boote gehen an die Startlinie. Nach dem Countdown zählt jeder Meter.</p>
+    <div class="choices" id="distances"></div>
+    <button class="link">Abbrechen</button>
+  </form>
+</dialog>
+<dialog id="pacerDlg">
+  <form method="dialog">
+    <h2>Tempoboot</h2>
+    <p>Rudert gleichmäßig neben euch her. Tempo pro 500 m:</p>
+    <div class="choices" id="paces"></div>
+    <button type="button" class="link" id="pacerRemove" hidden>Meine Tempoboote entfernen</button>
+    <button class="link">Schließen</button>
+  </form>
+</dialog>
+<dialog id="resultDlg">
+  <form method="dialog">
+    <h2 id="resultTitle"></h2>
+    <ol id="results"></ol>
+    <div class="row end">
+      <button type="button" id="again">Neues Rennen</button>
+      <button class="primary" id="keepRowing">Weiterrudern</button>
+    </div>
+  </form>
+</dialog>
+<script type="module" src="js/main.js"></script>
+</body>
+</html>

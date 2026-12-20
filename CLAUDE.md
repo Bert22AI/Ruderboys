@@ -1,0 +1,33 @@
+# Bootshaus: Hinweise für Claude
+
+Browser-App zum gemeinsamen Rudern mit Concept2 PM5. Oberfläche, Kommentare und Antworten auf Deutsch. Die Nutzer sind keine Entwickler: einfach erklären.
+
+## Grundlagen
+
+- Statische Seite, kein Build-Schritt, kein eigener Server. ES-Module mit Importmap in `index.html`; three.js, PeerJS und Schriften kommen vom CDN.
+- Lokal starten: `Rudern starten.cmd` (ruft `start.ps1` auf, http://localhost:8123). Der Server kennt nur .html, .js und .css; Daten deshalb als .js-Modul ablegen.
+- Bluetooth braucht https oder localhost und Chrome oder Edge.
+
+## Dateien
+
+- `js/main.js`: Ablauf, Anzeige, Kamera, Rennen, Startseite
+- `js/erg.js`: PM5 über Web Bluetooth (`PM5`) und Simulation (`SimErg`)
+- `js/room.js`: Räume über WebRTC. Wer zuerst da ist, vermittelt; fällt er weg, übernimmt ein anderer. Höchstens acht Boote.
+- `js/world.js`: Himmel, Wasser, Licht und die gerade Strecke „Bergsee“
+- `js/see.js`: echte Seen mit Rundkurs, `js/seen-daten.js`: erzeugte Kartendaten, nicht von Hand ändern
+- `js/boat.js`: Einer und Ruderer mit Animation, `js/gefaehrte.js`: Ente, Luftmatratze, Einhorn
+- `js/formen.js`: gemeinsame Helfer
+
+## Regeln, die leicht kaputtgehen
+
+- Orte immer über `world.pose(meter, bahn, eigeneMeter, ziel)` holen. Am Bergsee bleibt das eigene Boot bei z = 0 und die Welt zieht vorbei, auf echten Seen steht die Welt fest.
+- Ein Boot fährt nach −Z, der Ruderer blickt nach +Z. Tiere werden in `gefaehrte.js` mit dem Kopf nach +Z gebaut und in `boat.js` gedreht.
+- Die Figur rudert nur bei echten Schlägen. Der PM5 meldet nach dem Aufhören weiter die letzte Schlagzahl, darum die Ruheerkennung in `erg.js`.
+- Alles, was von anderen Browsern kommt, in `room.js` bereinigen (`cleanMember`, `cleanState`, `cleanRace`). Neue Felder dort ergänzen, sonst kommen sie nicht an.
+- Auf jeder Bahn zählen gleich viele Meter. Gefährte ändern nur das Aussehen.
+- Der Hinweis „© OpenStreetMap-Mitwirkende“ muss bei echten Seen sichtbar bleiben.
+- Ziel sind 60 Bilder pro Sekunde auf einfacher Notebook-Grafik. Wasserspiegelung und Rückspiegel zeichnen die Szene mehrfach.
+
+## Vor dem Hochladen prüfen
+
+Startseite, alle Gewässer, alle drei Ansichten, schmales Handyformat und ein Rennen mit zwei Fenstern im selben Raum. Das Repository ist öffentlich: keine Passwörter, Schlüssel oder privaten Daten ablegen.

@@ -1,0 +1,6 @@
+bootshaus-netlify.zip
+*.zip.neu
+.claude/settings.local.json
+.netlify/
+Thumbs.db
+desktop.ini
