@@ -78,8 +78,15 @@ export function setupLogbook({ $, store, idle, describe }) {
   function draw() {
     $('logbook').hidden = !state.bereit;
     $('logbook').classList.toggle('ready', state.verbunden);
-    $('logbookTitle').textContent = `Concept2-Logbuch${state.test ? ' (Test)' : ''}`;
-    $('logbookText').textContent = state.verbunden ? `Verbunden${state.name ? ` als ${state.name}` : ''}. Nach dem Rudern kannst du dein Training eintragen.` : 'Nach dem Rudern dein Training eintragen.';
+    // Bis Concept2 die App freigibt, verbindet sich nur, wer die Seite mit ?logbuchtest öffnet.
+    const soon = state.test && !state.verbunden, as = state.name ? ` als ${state.name}` : '';
+    $('logbookTitle').textContent = soon ? 'Concept2-Logbuch: kommt noch' : `Concept2-Logbuch${state.test ? ' (nur Test)' : ''}`;
+    $('logbookText').textContent = soon ? 'Noch ohne Funktion. Die Anfrage bei Concept2 läuft, erst nach der Freigabe kannst du hier Trainings eintragen.'
+      : !state.verbunden ? 'Nach dem Rudern dein Training eintragen.'
+      : state.test ? `Verbunden${as}. Trainings landen nur im Testlogbuch, nicht in deinem echten.`
+      : `Verbunden${as}. Nach dem Rudern kannst du dein Training eintragen.`;
+    $('logbookBtn').hidden = soon && !new URLSearchParams(location.search).has('logbuchtest');
+    $('saveTitle').textContent = state.test ? 'Training ins Testlogbuch?' : 'Training ins Logbuch?';
     $('logbookBtn').textContent = state.verbunden ? 'Trennen' : 'Verbinden';
     $('saveConnect').hidden = state.verbunden;
   }

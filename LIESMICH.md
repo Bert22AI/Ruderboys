@@ -42,7 +42,7 @@ Eingetragen werden Strecke, Zeit, Schlagzahl, Puls und jeder Schlag, als ein Tra
 1. Mit einem Konto auf https://log-dev.concept2.com (Testumgebung) im API-Key-Portal eine Anwendung anlegen. Rücksprungadresse (Redirect URI): `https://glowing-malabi-89fd7f.netlify.app/logbuch/fertig`
 2. Bei Netlify im Projekt unter **Environment variables** eintragen: `C2_CLIENT_ID` und `C2_CLIENT_SECRET`. Das Secret gehört nur dorthin, nie in den Code, auf GitHub oder in einen Chat.
 3. Die Seite bei Netlify neu veröffentlichen, erst dann gelten die Werte.
-4. Mit einem Testkonto ausprobieren, danach Concept2 um Freigabe bitten (ranking@concept2.com).
+4. Mit einem Testkonto ausprobieren. Bis zur Freigabe zeigt die Startseite nur einen Hinweis ohne Knopf; zum Testen die Seite mit `?logbuchtest` am Ende der Adresse öffnen. Danach Concept2 um Freigabe bitten (ranking@concept2.com).
 5. Nach der Freigabe ID und Secret des echten Logbuchs eintragen, dazu `C2_LOGBUCH` mit dem Wert `echt`, und neu veröffentlichen.
 
 ## Gewässer
