@@ -48,6 +48,23 @@
       </details>
     </div>
 
+    <fieldset class="goal">
+      <legend>Training</legend>
+      <div class="kinds" id="goalKinds" role="radiogroup" aria-label="Training">
+        <label><input type="radio" name="goal" value="strecke"><span>Strecke<small>in Kilometern</small></span></label>
+        <label><input type="radio" name="goal" value="zeit"><span>Zeit<small>in Minuten</small></span></label>
+        <label><input type="radio" name="goal" value="frei"><span>Frei<small>ohne Ziel</small></span></label>
+      </div>
+      <div class="amount" id="goalKmBox">
+        <label>Wie weit?<span class="unit"><input id="goalKm" type="number" inputmode="decimal" min="0.1" max="100" step="any" required> km</span></label>
+        <div class="quick" data-for="goalKm" data-unit="km"></div>
+      </div>
+      <div class="amount" id="goalMinBox">
+        <label>Wie lange?<span class="unit"><input id="goalMin" type="number" inputmode="numeric" min="1" max="300" step="1" required> Min.</span></label>
+        <div class="quick" data-for="goalMin" data-unit="Minuten"></div>
+      </div>
+    </fieldset>
+
     <div class="device" id="device">
       <div>
         <strong id="deviceTitle">Concept2 verbinden</strong>
@@ -100,7 +117,7 @@
   <section aria-label="Leistungswerte">
     <div><b id="mWatts">0</b><span>Watt</span></div>
     <div><b id="mDist">0</b><span id="mDistLabel">Meter</span></div>
-    <div><b id="mTime">0:00</b><span>Zeit</span></div>
+    <div><b id="mTime">0:00</b><span id="mTimeLabel">Zeit</span></div>
     <div id="hrBox" hidden><b id="mHr">0</b><span>Puls</span></div>
     <div class="curve"><canvas id="curve" width="240" height="88"></canvas><span>Kraftkurve</span></div>
   </section>
@@ -154,6 +171,16 @@
     <div class="row end">
       <button type="button" id="again">Neues Rennen</button>
       <button class="primary" id="keepRowing">Weiterrudern</button>
+    </div>
+  </form>
+</dialog>
+<dialog id="goalDlg">
+  <form method="dialog">
+    <h2 id="goalTitle">Geschafft!</h2>
+    <p id="goalText"></p>
+    <div class="row end">
+      <button type="button" id="goalEnd">Training beenden</button>
+      <button class="primary">Weiterrudern</button>
     </div>
   </form>
 </dialog>

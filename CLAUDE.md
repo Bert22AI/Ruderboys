@@ -5,7 +5,7 @@ Browser-App zum gemeinsamen Rudern mit Concept2 PM5. Oberfläche, Kommentare und
 ## Grundlagen
 
 - Statische Seite, kein Build-Schritt. Einzige Ausnahme ist die Netlify-Funktion für das Concept2-Logbuch. ES-Module mit Importmap in `index.html`; three.js, PeerJS und Schriften kommen vom CDN.
-- Lokal starten: `Rudern starten.cmd` (ruft `start.ps1` auf, http://localhost:8123). Der Server kennt nur .html, .js, .mjs und .css und führt keine Netlify-Funktionen aus; Daten deshalb als .js-Modul ablegen.
+- Lokal starten: `Rudern starten.cmd` (ruft `start.ps1` auf, http://localhost:8123), auf dem Mac `Rudern starten (Mac).command` (Python-Webserver, gleiche Adresse). Der Server kennt nur .html, .js, .mjs und .css und führt keine Netlify-Funktionen aus; Daten deshalb als .js-Modul ablegen.
 - Bluetooth braucht https oder localhost und Chrome oder Edge.
 
 ## Dateien

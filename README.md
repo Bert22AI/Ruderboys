@@ -16,7 +16,7 @@ Einmal einrichten:
 Bei jeder Änderung:
 
 1. **Pull origin** klicken, damit du den neuesten Stand hast.
-2. Ändern und mit `Rudern starten.cmd` auf dem eigenen PC ausprobieren (Windows). Mit „Ohne Rudergerät ausprobieren“ geht das auch ohne Concept2.
+2. Ändern und mit `Rudern starten.cmd` auf dem eigenen PC ausprobieren (Windows; auf dem Mac `Rudern starten (Mac).command`). Mit „Ohne Rudergerät ausprobieren“ geht das auch ohne Concept2.
 3. In GitHub Desktop kurz beschreiben, was neu ist, dann **Commit to main** und **Push origin**.
 
 Sprecht euch ab, wer gerade woran arbeitet. Wer Claude Code benutzt, öffnet einfach den geklonten Ordner: Die Datei [CLAUDE.md](CLAUDE.md) erklärt Claude das Projekt.

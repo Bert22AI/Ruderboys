@@ -176,6 +176,19 @@ const self = { base: 0, offset: 0, prev: null }; // Weltposition = offset + (ger
 const rowedStart = { at: 0 };
 const recorder = new Recorder(); // Training für das Concept2-Logbuch
 
+// ---------- Trainingsziel ----------
+// Vor dem Start gewählt: eine Strecke, eine Zeit oder frei. Zählt nur für dich, nicht für den Raum.
+const KM = [2, 5, 10, 21.1], MINUTES = [15, 20, 30, 45, 60];
+const goal = { kind: 'frei', km: 5, min: 30, ...store.get('goal', {}) };
+if (!['strecke', 'zeit', 'frei'].includes(goal.kind)) goal.kind = 'frei';
+if (!(goal.km >= 0.1 && goal.km <= 100)) goal.km = 5;
+if (!(goal.min >= 1 && goal.min <= 300)) goal.min = 30;
+const train = { dist: 0, time: 0, last: null, done: false }; // seit dem Betreten gerudert
+const kmText = (km) => km.toLocaleString('de-DE', { maximumFractionDigits: 2 });
+const goalName = () => (goal.kind === 'strecke' ? `${kmText(goal.km)} km` : `${goal.min} ${goal.min === 1 ? 'Minute' : 'Minuten'}`);
+const goalOn = () => goal.kind !== 'frei' && !train.done;
+const goalLeft = () => (goal.kind === 'strecke' ? goal.km * 1000 - train.dist : goal.min * 60 - train.time);
+
 const waiting = () => race && !race.going;
 const myPos = () => (waiting() || !erg ? (waiting() ? 0 : self.offset) : self.offset + erg.rowed - self.base);
 
@@ -204,6 +217,7 @@ function useErg(next) {
 function onSample() {
   if (lobby || !erg) return;
   recorder.sample(erg);
+  countTraining();
   const now = performance.now(), p = myPos(), v = waiting() ? 0 : erg.data.speed;
   boats.get(me.id)?.track.set(p, v);
   if (race?.going && !race.mine) {
@@ -211,6 +225,26 @@ function onSample() {
     if (ms != null) { race.mine = ms; finish(me, ms); }
   }
   self.prev = { t: now, p };
+}
+
+// Meter und Zeit fürs Trainingsziel. Die Zeit läuft ab dem ersten Meter, solange sich das Boot bewegt.
+function countTraining() {
+  const now = performance.now(), last = train.last;
+  train.last = { erg, rowed: erg.rowed, t: now };
+  if (!last || last.erg !== erg) return; // anderes Gerät: ab hier weiterzählen
+  const m = Math.max(0, erg.rowed - last.rowed);
+  train.dist += m;
+  if (train.dist > 0 && (m > 0 || erg.data.speed > 0)) train.time += Math.min((now - last.t) / 1000, 1);
+  if (goalOn() && goalLeft() <= 0) reachGoal();
+}
+function reachGoal() {
+  train.done = true;
+  sound.beep(780, 0.5);
+  const text = `${metres(train.dist)} m in ${clock(train.time)}, im Schnitt ${clock((train.time / Math.max(train.dist, 1)) * 500, true)} /500 m.`;
+  if (race || document.querySelector('dialog[open]')) { toast(`Ziel erreicht: ${goalName()}! ${text}`, 8000); return; }
+  $('goalTitle').textContent = `${goalName()} geschafft!`;
+  $('goalText').textContent = `${text} Du kannst weiterrudern oder das Training beenden.`;
+  $('goalDlg').showModal();
 }
 
 // Zeitpunkt des Zieldurchgangs zwischen zwei Meldungen, auf die Distanz interpoliert.
@@ -262,6 +296,7 @@ function enter(code) {
   lobby = false; race = null; world.setRace(null);
   self.offset = 0; self.base = erg?.rowed ?? 0; self.prev = null; rowedStart.at = erg?.rowed ?? 0;
   me.lane = null; me.pos = 0; wake(); recorder.reset();
+  Object.assign(train, { dist: 0, time: 0, last: null, done: false });
   document.body.classList.remove('in-lobby'); $('hud').hidden = false;
   upsertBoat({ ...me, lane: 3 });
 
@@ -298,6 +333,7 @@ function enter(code) {
   $('copy').hidden = !code;
   if (!code) $('roomCode').textContent = 'Allein';
   resize(); keepAwake();
+  if (goal.kind !== 'frei') toast(`Dein Ziel: ${goalName()}. Viel Spaß!`);
 }
 
 let status = '';
@@ -320,7 +356,7 @@ function leave() {
   for (const b of bots.values()) b.sim.close();
   bots.clear(); race = null; world.setRace(null);
   for (const id of [...boats.keys()]) removeBoat(id);
-  lobby = true; $('hud').hidden = true; $('countdown').hidden = true;
+  lobby = true; $('hud').hidden = true; $('countdown').hidden = true; $('goalDlg').close();
   document.body.classList.add('in-lobby'); useLake(store.get('lake', 'bergsee')); lobbyScene(); showDevice(); logbook.offer();
 }
 
@@ -433,12 +469,16 @@ function drawHud() {
   $('mPace').textContent = pace(v); $('mSpm').textContent = d?.spm || 0; $('mWatts').textContent = d?.watts || (v > 0.8 ? Math.round(speedToWatts(v)) : 0);
   const racing = race && race.mine == null;
   const rowed = erg ? erg.rowed - rowedStart.at : 0;
-  $('mDist').textContent = metres(racing ? race.dist - Math.max(pos, 0) : rowed);
-  $('mDistLabel').textContent = racing ? 'Meter bis ins Ziel' : 'Meter';
-  const t = race?.going && !race.guest ? (race.mine ?? performance.now() - race.goAt) / 1000 : waiting() ? 0 : d?.elapsed || 0;
+  const toGo = !racing && goalOn() && goal.kind === 'strecke';
+  const dist = racing ? race.dist - Math.max(pos, 0) : toGo ? Math.ceil(goalLeft()) : rowed;
+  $('mDist').textContent = metres(dist);
+  $('mDistLabel').textContent = racing ? 'Meter bis ins Ziel' : toGo ? `Meter bis ${goalName()}` : 'Meter';
+  const raceClock = race?.going && !race.guest, timeLeft = !raceClock && goalOn() && goal.kind === 'zeit';
+  const t = raceClock ? (race.mine ?? performance.now() - race.goAt) / 1000 : timeLeft ? Math.ceil(goalLeft()) : waiting() ? 0 : d?.elapsed || 0;
   $('mTime').textContent = clock(t);
+  $('mTimeLabel').textContent = timeLeft ? `Restzeit von ${goal.min} Min.` : 'Zeit';
   $('hrBox').hidden = !d?.hr; $('mHr').textContent = d?.hr || 0;
-  mine.model.drawScreen(pace(v), `${d?.spm || 0}/min`, `${metres(racing ? race.dist - Math.max(pos, 0) : rowed)} m`);
+  mine.model.drawScreen(pace(v), `${d?.spm || 0}/min`, `${metres(dist)} m`);
   $('roomStatus').textContent = statusText();
   $('bRace').textContent = race ? 'Rennen beenden' : 'Rennen';
 
@@ -697,6 +737,31 @@ function drawCrafts() {
   }
   resize(); showPicks();
 }
+
+// ---------- Trainingsart ----------
+function showGoal() {
+  for (const o of $('goalKinds').querySelectorAll('input')) o.checked = o.value === goal.kind;
+  for (const [box, input, on] of [['goalKmBox', 'goalKm', goal.kind === 'strecke'], ['goalMinBox', 'goalMin', goal.kind === 'zeit']]) {
+    $(box).hidden = !on; $(input).disabled = !on; // ausgeblendete Felder nicht prüfen
+  }
+  for (const q of document.querySelectorAll('.quick')) for (const b of q.children) b.setAttribute('aria-pressed', Number(b.dataset.v) === (q.dataset.for === 'goalKm' ? goal.km : goal.min));
+}
+function setGoal(change) { Object.assign(goal, change); store.set('goal', goal); showGoal(); }
+for (const o of $('goalKinds').querySelectorAll('input')) o.onchange = () => setGoal({ kind: o.value });
+$('goalKm').value = goal.km; $('goalMin').value = goal.min;
+$('goalKm').oninput = () => { const v = $('goalKm').valueAsNumber; if (v >= 0.1 && v <= 100) setGoal({ km: v }); };
+$('goalMin').oninput = () => { const v = $('goalMin').valueAsNumber; if (v >= 1 && v <= 300) setGoal({ min: Math.round(v) }); };
+for (const q of document.querySelectorAll('.quick')) {
+  const km = q.dataset.for === 'goalKm';
+  q.append(...(km ? KM : MINUTES).map((v) => {
+    const b = document.createElement('button');
+    b.type = 'button'; b.dataset.v = v; b.textContent = km ? kmText(v) : v; b.setAttribute('aria-label', `${km ? kmText(v) : v} ${q.dataset.unit}`);
+    b.onclick = () => { $(q.dataset.for).value = v; setGoal(km ? { km: v } : { min: v }); };
+    return b;
+  }));
+}
+showGoal();
+$('goalEnd').onclick = () => { $('goalDlg').close(); leave(); };
 
 const updateEnter = () => ($('enter').textContent = cleanCode($('code').value) ? 'Raum betreten' : 'Raum öffnen');
 $('code').value = cleanCode(location.hash); $('code').oninput = updateEnter; updateEnter();

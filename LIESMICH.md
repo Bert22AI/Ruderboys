@@ -2,7 +2,7 @@
 
 ## Auf diesem PC ausprobieren
 
-`Rudern starten.cmd` doppelklicken. Die App öffnet sich im Browser (Chrome oder Edge nehmen). Das schwarze Fenster offen lassen, solange du ruderst.
+`Rudern starten.cmd` doppelklicken (auf dem Mac: `Rudern starten (Mac).command`). Die App öffnet sich im Browser (Chrome oder Edge nehmen). Das schwarze Fenster offen lassen, solange du ruderst.
 
 ## Mit Freunden rudern
 
