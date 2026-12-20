@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
-import { buildCraft, craftKey } from './gefaehrte.js';
+import { buildCraft, craftKey, isAnimal } from './gefaehrte.js';
 
 export const HEAD_LAYER = 1; // Kopf: in der Ego-Sicht ausgeblendet
 const HOLD = 0.97;           // Auslage, kurz vor dem Wasserfassen
@@ -119,7 +119,7 @@ export class Boat {
     const rod = (a, b, r, mat) => { const m = mesh(new THREE.CylinderGeometry(r, r, a.distanceTo(b), 8), mat); between(m, a, b); return m; };
     const V = (x, y, z) => new THREE.Vector3(x, y, z);
     for (const s of [-1, 1]) {
-      if (this.craft === 'ente' || this.craft === 'einhorn') rod(V(s * 0.74, 0.2, 0), V(s * 0.8, 0.34, 0), 0.03, shared.carbon); // Dolle direkt auf dem Schlauch
+      if (isAnimal(this.craft)) rod(V(s * 0.74, 0.2, 0), V(s * 0.8, 0.34, 0), 0.03, shared.carbon); // Dolle direkt auf dem Schlauch
       else {
         rod(V(s * 0.24, 0.19, 0.28), V(s * 0.8, 0.34, 0), 0.014, shared.carbon);
         rod(V(s * 0.24, 0.19, -0.3), V(s * 0.8, 0.34, 0), 0.014, shared.carbon);
@@ -137,12 +137,13 @@ export class Boat {
     this.screenTex = new THREE.CanvasTexture(this.screen);
     this.screenTex.colorSpace = THREE.SRGBColorSpace;
     const unit = new THREE.Group();
-    unit.position.set(0, this.craft === 'einer' ? 0.36 : 0.43, 1.12); unit.rotation.set(-0.35, Math.PI, 0);
+    const unitZ = isAnimal(this.craft) ? 0.94 : 1.12; // die Tiere sind kürzer
+    unit.position.set(0, this.craft === 'einer' ? 0.36 : isAnimal(this.craft) ? 0.47 : 0.43, unitZ); unit.rotation.set(-0.35, Math.PI, 0);
     this.body.add(unit);
     mesh(new THREE.BoxGeometry(0.25, 0.17, 0.035), shared.dark, unit);
     const face = new THREE.Mesh(new THREE.PlaneGeometry(0.224, 0.14), new THREE.MeshBasicMaterial({ map: this.screenTex, toneMapped: false }));
     face.position.z = 0.0185; unit.add(face);
-    rod(V(0, 0.15, 1.16), V(0, 0.33, 1.13), 0.012, shared.carbon);
+    rod(V(0, 0.15, unitZ + 0.04), V(0, unit.position.y - 0.075, unitZ + 0.03), 0.012, shared.carbon);
 
     // Skulls
     this.oars = [-1, 1].map((s) => {
