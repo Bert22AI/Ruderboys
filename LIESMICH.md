@@ -27,6 +27,24 @@ Jeder andere Webspace mit `https` geht genauso, es sind nur normale Dateien.
 
 Firefox und Safari können mitfahren, aber kein Rudergerät verbinden.
 
+## Concept2-Logbuch
+
+Erscheint auf der Startseite, sobald es bei Netlify eingerichtet ist.
+
+1. **Verbinden** und bei Concept2 anmelden, am besten vor dem Rudern.
+2. Rudern und **Verlassen** antippen. Die App fragt, ob sie das Training eintragen soll.
+3. Im Logbuch-Profil kann jeder Garmin Connect, Strava und andere verbinden. Neue Trainings gibt Concept2 dann selbst weiter.
+
+Eingetragen werden Strecke, Zeit, Schlagzahl, Puls und jeder Schlag, als ein Training vom Betreten bis zum Verlassen des Raums. Fahrten unter 100 m und Probefahrten zählen nicht. Klappt das Eintragen nicht, bleibt das Training im Browser gespeichert.
+
+### Einmal einrichten
+
+1. Mit einem Konto auf https://log-dev.concept2.com (Testumgebung) im API-Key-Portal eine Anwendung anlegen. Rücksprungadresse (Redirect URI): `https://glowing-malabi-89fd7f.netlify.app/logbuch/fertig`
+2. Bei Netlify im Projekt unter **Environment variables** eintragen: `C2_CLIENT_ID` und `C2_CLIENT_SECRET`. Das Secret gehört nur dorthin, nie in den Code, auf GitHub oder in einen Chat.
+3. Die Seite bei Netlify neu veröffentlichen, erst dann gelten die Werte.
+4. Mit einem Testkonto ausprobieren, danach Concept2 um Freigabe bitten (ranking@concept2.com).
+5. Nach der Freigabe ID und Secret des echten Logbuchs eintragen, dazu `C2_LOGBUCH` mit dem Wert `echt`, und neu veröffentlichen.
+
 ## Gewässer
 
 | Gewässer | Strecke |
@@ -56,8 +74,10 @@ Rennboot, Gummiente, Luftmatratze oder Einhorn. Auswahl auf der Startseite oder 
 
 ## Technik
 
-Es gibt keinen eigenen Server. Die Browser verbinden sich direkt (WebRTC), dabei sehen die Teilnehmer technisch die IP-Adressen der anderen. Nur für das Finden des Raums dient der öffentliche Dienst von PeerJS. Manche Firmennetze blockieren solche Verbindungen.
+Zum Rudern gibt es keinen eigenen Server. Die Browser verbinden sich direkt (WebRTC), dabei sehen die Teilnehmer technisch die IP-Adressen der anderen. Nur für das Finden des Raums dient der öffentliche Dienst von PeerJS. Manche Firmennetze blockieren solche Verbindungen.
 
-`js/erg.js` PM5 und Simulation, `js/room.js` Räume, `js/world.js` Himmel, Wasser und Bergsee, `js/see.js` echte Seen und Rundkurs, `js/seen-daten.js` Kartendaten, `js/formen.js` Helfer, `js/boat.js` Boot und Ruderer, `js/gefaehrte.js` Ente, Luftmatratze und Einhorn, `js/main.js` Ablauf und Anzeige.
+Nur das Concept2-Logbuch braucht einen kleinen Serverteil bei Netlify (`netlify/functions/logbuch.mjs`). Er speichert nichts: Die Anmeldung liegt verschlüsselt als Cookie im Browser des Ruderers.
+
+`js/erg.js` PM5 und Simulation, `js/room.js` Räume, `js/world.js` Himmel, Wasser und Bergsee, `js/see.js` echte Seen und Rundkurs, `js/seen-daten.js` Kartendaten, `js/formen.js` Helfer, `js/boat.js` Boot und Ruderer, `js/gefaehrte.js` Ente, Luftmatratze und Einhorn, `js/logbuch.js` Training aufzeichnen und eintragen, `js/main.js` Ablauf und Anzeige.
 
 Kartendaten: © OpenStreetMap-Mitwirkende, Lizenz ODbL, https://www.openstreetmap.org/copyright

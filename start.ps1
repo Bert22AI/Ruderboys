@@ -1,7 +1,7 @@
 # Kleiner lokaler Webserver, nur auf diesem PC erreichbar. Braucht keine Installation.
 param([int]$Port = 8123, [switch]$NoBrowser)
 $root = [IO.Path]::GetFullPath($PSScriptRoot).TrimEnd('\') + '\'
-$types = @{ '.html' = 'text/html; charset=utf-8'; '.js' = 'text/javascript; charset=utf-8'; '.css' = 'text/css; charset=utf-8' }
+$types = @{ '.html' = 'text/html; charset=utf-8'; '.js' = 'text/javascript; charset=utf-8'; '.mjs' = 'text/javascript; charset=utf-8'; '.css' = 'text/css; charset=utf-8' }
 $server = New-Object Net.HttpListener
 $server.Prefixes.Add("http://localhost:$Port/")
 try { $server.Start() } catch { Write-Host "Port $Port ist belegt. Laeuft die App schon?"; exit 1 }

@@ -52,6 +52,13 @@
       </div>
       <button type="button" id="connect">Verbinden</button>
     </div>
+    <div class="device" id="logbook" hidden>
+      <div>
+        <strong id="logbookTitle"></strong>
+        <span id="logbookText" role="status"></span>
+      </div>
+      <button type="button" id="logbookBtn"></button>
+    </div>
     <button type="button" class="link" id="demo">Ohne Rudergerät ausprobieren</button>
 
     <div class="actions">
@@ -144,6 +151,24 @@
     <div class="row end">
       <button type="button" id="again">Neues Rennen</button>
       <button class="primary" id="keepRowing">Weiterrudern</button>
+    </div>
+  </form>
+</dialog>
+<dialog id="saveDlg">
+  <form id="saveForm">
+    <h2>Training ins Logbuch?</h2>
+    <p id="saveText"></p>
+    <label>Gewichtsklasse (verlangt Concept2)
+      <select id="weight">
+        <option value="H">Normal: Männer über 75 kg, Frauen über 61,5 kg</option>
+        <option value="L">Leichtgewicht: darunter</option>
+      </select>
+    </label>
+    <p id="saveError" role="alert"></p>
+    <div class="row end">
+      <button type="button" id="saveNo">Verwerfen</button>
+      <button type="button" id="saveConnect" hidden>Neu verbinden</button>
+      <button class="primary" id="saveYes">Eintragen</button>
     </div>
   </form>
 </dialog>

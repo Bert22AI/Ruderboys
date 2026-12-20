@@ -5,6 +5,7 @@ import { Boat, HEAD_LAYER } from './boat.js';
 import { CRAFTS, craftKey } from './gefaehrte.js';
 import { World, THEMES, DETAIL_LAYER } from './world.js';
 import { lakeInfo } from './see.js';
+import { Recorder, setupLogbook } from './logbuch.js';
 
 const $ = (id) => document.getElementById(id);
 const COLORS = ['#e4572e', '#f2b134', '#2a9d74', '#2b7fc4', '#8a4fbf', '#d6336c'];
@@ -173,6 +174,7 @@ let race = null;             // { id, dist, goAt, going, results: Map, mine }
 const bots = new Map();      // eigene Tempoboote: id -> { m, sim, base, offset, finished }
 const self = { base: 0, offset: 0, prev: null }; // Weltposition = offset + (gerudert - base)
 const rowedStart = { at: 0 };
+const recorder = new Recorder(); // Training für das Concept2-Logbuch
 
 const waiting = () => race && !race.going;
 const myPos = () => (waiting() || !erg ? (waiting() ? 0 : self.offset) : self.offset + erg.rowed - self.base);
@@ -184,9 +186,9 @@ function useErg(next) {
   erg = next;
   self.offset = keep; self.base = erg.rowed; self.prev = null;
   rowedStart.at = erg.rowed;
-  me.demo = erg.kind === 'sim';
+  me.demo = erg.kind === 'sim'; recorder.attach(erg);
   erg.addEventListener('sample', onSample);
-  erg.addEventListener('catch', () => { if (erg === next) boats.get(me.id)?.model.catch(); });
+  erg.addEventListener('catch', () => { if (erg !== next) return; boats.get(me.id)?.model.catch(); if (!lobby) recorder.stroke(erg); });
   erg.addEventListener('force', (e) => erg === next && drawCurve(e.detail));
   erg.addEventListener('status', (e) => {
     if (erg !== next) return;
@@ -201,6 +203,7 @@ function useErg(next) {
 
 function onSample() {
   if (lobby || !erg) return;
+  recorder.sample(erg);
   const now = performance.now(), p = myPos(), v = waiting() ? 0 : erg.data.speed;
   boats.get(me.id)?.track.set(p, v);
   if (race?.going && !race.mine) {
@@ -258,7 +261,7 @@ function enter(code) {
   for (const id of [...boats.keys()]) removeBoat(id);
   lobby = false; race = null; world.setRace(null);
   self.offset = 0; self.base = erg?.rowed ?? 0; self.prev = null; rowedStart.at = erg?.rowed ?? 0;
-  me.lane = null; me.pos = 0; wake();
+  me.lane = null; me.pos = 0; wake(); recorder.reset();
   document.body.classList.remove('in-lobby'); $('hud').hidden = false;
   upsertBoat({ ...me, lane: 3 });
 
@@ -312,12 +315,13 @@ function statusText() {
 }
 
 function leave() {
+  keepTraining();
   room?.leave(); room = null;
   for (const b of bots.values()) b.sim.close();
   bots.clear(); race = null; world.setRace(null);
   for (const id of [...boats.keys()]) removeBoat(id);
   lobby = true; $('hud').hidden = true; $('countdown').hidden = true;
-  document.body.classList.add('in-lobby'); useLake(store.get('lake', 'bergsee')); lobbyScene(); showDevice();
+  document.body.classList.add('in-lobby'); useLake(store.get('lake', 'bergsee')); lobbyScene(); showDevice(); logbook.offer();
 }
 
 function place(p) { self.offset = p; self.base = erg?.rowed ?? 0; self.prev = null; me.pos = p; boats.get(me.id)?.track.jump(p); }
@@ -627,6 +631,14 @@ let wakeLock;
 async function keepAwake() { try { wakeLock = await navigator.wakeLock?.request('screen'); } catch { /* nicht erlaubt */ } }
 document.addEventListener('visibilitychange', () => { if (!document.hidden && !lobby) keepAwake(); });
 
+// ---------- Concept2-Logbuch ----------
+const logbook = setupLogbook({
+  $, store, idle: () => lobby,
+  describe: (w) => `${metres(w.distance)} m in ${clock(w.time / 10)}, ${clock((w.time / 10 / w.distance) * 500, true)} /500 m, beendet am ${w.date.slice(8, 10)}.${w.date.slice(5, 7)}. um ${w.date.slice(11, 16)} Uhr`,
+});
+function keepTraining() { if (!lobby) logbook.keep(recorder.workout(LAKE_NAMES[lake])); }
+setInterval(keepTraining, 20000); // falls das Fenster unerwartet zugeht
+
 // ---------- Bedienung ----------
 $('name').value = me.name;
 $('colors').append(...COLORS.map((c, i) => {
@@ -708,7 +720,7 @@ addEventListener('keydown', (e) => {
 let idleTimer;
 const wake = () => { document.body.classList.remove('idle'); clearTimeout(idleTimer); idleTimer = setTimeout(() => document.body.classList.add('idle'), 6000); };
 for (const t of ['pointermove', 'pointerdown', 'keydown', 'focusin']) addEventListener(t, wake);
-addEventListener('pagehide', () => room?.leave());
+addEventListener('pagehide', () => { keepTraining(); room?.leave(); });
 
 applyTheme(); applyView(); applySound(); showDevice(); useLake(lake); setCraft(me.craft); drawCrafts();
 document.fonts?.load('700 20px "Barlow Condensed"');
