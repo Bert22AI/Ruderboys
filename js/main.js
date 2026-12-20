@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { PM5, SimErg, speedToWatts } from './erg.js';
 import { Room, newCode, cleanCode, newId } from './room.js';
 import { Boat, HEAD_LAYER } from './boat.js';
-import { CRAFTS, craftKey } from './gefaehrte.js';
+import { CRAFTS, craftKey, isAnimal } from './gefaehrte.js';
 import { World, THEMES, DETAIL_LAYER } from './world.js';
 import { lakeInfo } from './see.js';
 import { Recorder, setupLogbook } from './logbuch.js';
@@ -539,7 +539,7 @@ function frame(now) {
   const showMirror = !lobby && view === 'ego' && mirrorRect;
   if (showMirror) {
     if ((mirrorTurn = !mirrorTurn)) { // der Spiegel kommt mit jedem zweiten Bild aus
-    const tier = me.craft === 'ente' || me.craft === 'einhorn'; // höher und weiter hinten, damit der Tierkopf im Spiegel zu sehen ist
+    const tier = isAnimal(me.craft); // höher und weiter hinten, damit der Tierkopf im Spiegel zu sehen ist
     mirrorCam.position.set(0, tier ? 1.6 : 1.55, tier ? 1 : -1.1).applyAxisAngle(UP, home.yaw).add(origin); mirrorCam.lookAt(aim.set(0, tier ? -4.4 : 0.9, -40).applyAxisAngle(UP, home.yaw).add(origin));
     const flip = (on) => { for (const b of boats.values()) if (b.tag) { b.tag.map.repeat.x = on ? -1 : 1; b.tag.map.offset.x = on ? 1 : 0; if (on) b.tag.sprite.scale.set(0.3, 0.084, 1); } };
     flip(true);
@@ -583,6 +583,7 @@ function useLake(key) {
   $('mapBox').hidden = !world.lake; $('osm').hidden = !world.lake;
   if (world.lake) prepareMap();
   for (const o of $('lakes').querySelectorAll('input')) o.checked = o.value === key;
+  showPicks();
   return changed;
 }
 
@@ -613,7 +614,7 @@ function drawMap() {
 }
 $('lakes').append(...Object.entries(LAKE_NAMES).map(([key, name]) => {
   const label = document.createElement('label'), input = document.createElement('input'), c = document.createElement('canvas'), text = document.createElement('span'), small = document.createElement('small');
-  input.type = 'radio'; input.name = 'lake'; input.value = key; c.width = 132; c.height = 96;
+  input.type = 'radio'; input.name = 'lake'; input.value = key; input.dataset.name = name; c.width = 132; c.height = 96;
   text.textContent = name; small.textContent = lakeInfo[key]?.ort || 'Erfunden, endlos geradeaus'; text.append(small);
   const g = c.getContext('2d'), ring = lakeInfo[key]?.shore;
   if (ring) outline(g, ring, fit(ring, 132, 96, 6)); else { g.beginPath(); g.moveTo(8, 88); g.lineTo(46, 20); g.lineTo(64, 50); g.lineTo(84, 30); g.lineTo(124, 88); g.closePath(); }
@@ -647,16 +648,33 @@ $('colors').append(...COLORS.map((c, i) => {
   b.onclick = () => { me.color = c; [...$('colors').children].forEach((o) => o.setAttribute('aria-pressed', o === b)); drawCrafts(); lobbyScene(); };
   return b;
 }));
+// ---------- Aufklappfelder ----------
+// Zugeklappt steht die aktuelle Wahl mit Bild im Feld. Neue Einträge in CRAFTS oder lakeInfo erscheinen von selbst.
+function showPicks() {
+  for (const box of document.querySelectorAll('.pick')) {
+    const o = box.querySelector('input:checked'), c = box.querySelector('summary canvas'); if (!o) continue;
+    const from = o.parentNode.querySelector('canvas'), g = c.getContext('2d');
+    c.width = from.width; c.height = from.height; g.drawImage(from, 0, 0);
+    box.querySelector('summary b').textContent = o.dataset.name;
+  }
+}
+for (const box of document.querySelectorAll('.pick')) {
+  const close = () => { box.open = false; box.querySelector('summary').focus({ preventScroll: true }); };
+  // Antippen wählt und klappt zu. Mit den Pfeiltasten bleibt die Liste offen, Enter oder Esc schließt sie.
+  box.addEventListener('click', (e) => { if (e.detail && e.target.closest('label')) setTimeout(close); });
+  box.addEventListener('keydown', (e) => { if (box.open && (e.key === 'Escape' || (e.key === 'Enter' && e.target.matches('input')))) { e.preventDefault(); close(); } });
+}
 // ---------- Gefährt ----------
 $('crafts').append(...Object.entries(CRAFTS).map(([key, name]) => {
   const label = document.createElement('label'), input = document.createElement('input'), c = document.createElement('canvas');
-  input.type = 'radio'; input.name = 'craft'; input.value = key; c.width = 220; c.height = 150;
+  input.type = 'radio'; input.name = 'craft'; input.value = key; input.dataset.name = name; c.width = 220; c.height = 150;
   input.onchange = () => setCraft(key);
   label.append(input, c, name); return label;
 }));
 function setCraft(key) {
   me.craft = craftKey(key); store.set('craft', me.craft);
   for (const o of $('crafts').querySelectorAll('input')) o.checked = o.value === me.craft;
+  showPicks();
   $('bCraft').textContent = `Gefährt: ${CRAFTS[me.craft]}`;
   if (lobby) { lobbyScene(); return; }
   const b = boats.get(me.id); upsertBoat({ ...b.member, craft: me.craft });
@@ -670,14 +688,14 @@ function drawCrafts() {
   renderer.setPixelRatio(1); renderer.setSize(220, 150, false);
   for (const o of $('crafts').querySelectorAll('input')) {
     const b = new Boat(me.color, 7, o.value); b.wake.visible = false; b.phase = 0.62; b.pose(); s.add(b.group);
-    const animal = o.value === 'ente' || o.value === 'einhorn'; // Tiere von schräg vorn zeigen
+    const animal = isAnimal(o.value); // Tiere von schräg vorn zeigen
     cam.position.set(animal ? 5.6 : 4.3, 2.5, animal ? -4 : 5.4); cam.lookAt(0, 0.42, animal ? -0.2 : 0.15);
     cam.zoom = o.value === 'einer' ? 1 : 1.5; cam.updateProjectionMatrix();
     renderer.setRenderTarget(null); renderer.render(s, cam);
     o.nextSibling.getContext('2d').drawImage(renderer.domElement, 0, 0);
     b.dispose();
   }
-  resize();
+  resize(); showPicks();
 }
 
 const updateEnter = () => ($('enter').textContent = cleanCode($('code').value) ? 'Raum betreten' : 'Raum öffnen');

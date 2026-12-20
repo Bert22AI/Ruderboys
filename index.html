@@ -36,14 +36,17 @@
       </fieldset>
     </div>
 
-    <fieldset class="water">
-      <legend>Dein Gefährt</legend>
-      <div id="crafts"></div>
-    </fieldset>
-    <fieldset class="water">
-      <legend>Gewässer <em>(wer den Raum öffnet, wählt für alle)</em></legend>
-      <div id="lakes"></div>
-    </fieldset>
+    <div class="picks">
+      <details class="pick" name="pick">
+        <summary><canvas width="220" height="150" aria-hidden="true"></canvas><span>Dein Gefährt<b></b></span></summary>
+        <div id="crafts" role="radiogroup" aria-label="Dein Gefährt"></div>
+      </details>
+      <details class="pick" name="pick">
+        <summary><canvas width="132" height="96" aria-hidden="true"></canvas><span>Gewässer<b></b></span></summary>
+        <p>Wer den Raum öffnet, wählt für alle.</p>
+        <div id="lakes" role="radiogroup" aria-label="Gewässer"></div>
+      </details>
+    </div>
 
     <div class="device" id="device">
       <div>

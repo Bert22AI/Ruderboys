@@ -61,7 +61,7 @@ Eingetragen werden Strecke, Zeit, Schlagzahl, Puls und jeder Schlag, als ein Tra
 
 ## Gefährte
 
-Rennboot, Gummiente, Luftmatratze oder Einhorn. Auswahl auf der Startseite oder unterwegs über den Knopf **Gefährt**. Das ändert nur das Aussehen, alle sind gleich schnell.
+Rennboot, Gummiente, Luftmatratze, Einhorn oder Badewanne. Auswahl auf der Startseite oder unterwegs über den Knopf **Gefährt**. Das ändert nur das Aussehen, alle sind gleich schnell.
 
 ## Gut zu wissen
 
@@ -78,6 +78,6 @@ Zum Rudern gibt es keinen eigenen Server. Die Browser verbinden sich direkt (Web
 
 Nur das Concept2-Logbuch braucht einen kleinen Serverteil bei Netlify (`netlify/functions/logbuch.mjs`). Er speichert nichts: Die Anmeldung liegt verschlüsselt als Cookie im Browser des Ruderers.
 
-`js/erg.js` PM5 und Simulation, `js/room.js` Räume, `js/world.js` Himmel, Wasser und Bergsee, `js/see.js` echte Seen und Rundkurs, `js/seen-daten.js` Kartendaten, `js/formen.js` Helfer, `js/boat.js` Boot und Ruderer, `js/gefaehrte.js` Ente, Luftmatratze und Einhorn, `js/logbuch.js` Training aufzeichnen und eintragen, `js/main.js` Ablauf und Anzeige.
+`js/erg.js` PM5 und Simulation, `js/room.js` Räume, `js/world.js` Himmel, Wasser und Bergsee, `js/see.js` echte Seen und Rundkurs, `js/seen-daten.js` Kartendaten, `js/formen.js` Helfer, `js/boat.js` Boot und Ruderer, `js/gefaehrte.js` Ente, Luftmatratze, Einhorn und Badewanne, `js/logbuch.js` Training aufzeichnen und eintragen, `js/main.js` Ablauf und Anzeige.
 
 Kartendaten: © OpenStreetMap-Mitwirkende, Lizenz ODbL, https://www.openstreetmap.org/copyright

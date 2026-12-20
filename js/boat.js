@@ -110,7 +110,7 @@ export class Boat {
 
     if (this.craft === 'einer') this.hull = mesh(hullGeometry(color), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.28, side: THREE.DoubleSide }));
     else {
-      const animal = new THREE.Group(); animal.rotation.y = this.craft === 'matratze' ? 0 : Math.PI;
+      const animal = new THREE.Group(); animal.rotation.y = isAnimal(this.craft) ? Math.PI : 0;
       this.body.add(animal);
       buildCraft(this.craft, color, (geo, mat) => mesh(geo, mat, animal));
     }
@@ -120,6 +120,7 @@ export class Boat {
     const V = (x, y, z) => new THREE.Vector3(x, y, z);
     for (const s of [-1, 1]) {
       if (isAnimal(this.craft)) rod(V(s * 0.74, 0.2, 0), V(s * 0.8, 0.34, 0), 0.03, shared.carbon); // Dolle direkt auf dem Schlauch
+      else if (this.craft === 'badewanne') rod(V(s * 0.6, 0.31, 0), V(s * 0.8, 0.34, 0), 0.025, shared.metal); // Dolle am Wannenrand
       else {
         rod(V(s * 0.24, 0.19, 0.28), V(s * 0.8, 0.34, 0), 0.014, shared.carbon);
         rod(V(s * 0.24, 0.19, -0.3), V(s * 0.8, 0.34, 0), 0.014, shared.carbon);
@@ -137,8 +138,8 @@ export class Boat {
     this.screenTex = new THREE.CanvasTexture(this.screen);
     this.screenTex.colorSpace = THREE.SRGBColorSpace;
     const unit = new THREE.Group();
-    const unitZ = isAnimal(this.craft) ? 0.94 : 1.12; // die Tiere sind kürzer
-    unit.position.set(0, this.craft === 'einer' ? 0.36 : isAnimal(this.craft) ? 0.47 : 0.43, unitZ); unit.rotation.set(-0.35, Math.PI, 0);
+    const short = isAnimal(this.craft) || this.craft === 'badewanne', unitZ = short ? 0.94 : 1.12;
+    unit.position.set(0, this.craft === 'einer' ? 0.36 : short ? 0.47 : 0.43, unitZ); unit.rotation.set(-0.35, Math.PI, 0);
     this.body.add(unit);
     mesh(new THREE.BoxGeometry(0.25, 0.17, 0.035), shared.dark, unit);
     const face = new THREE.Mesh(new THREE.PlaneGeometry(0.224, 0.14), new THREE.MeshBasicMaterial({ map: this.screenTex, toneMapped: false }));

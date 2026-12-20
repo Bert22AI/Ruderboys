@@ -1,9 +1,10 @@
-// Aufblasbare Gefährte. Der Ruderer sitzt wie im Einer bei z = 0 und blickt nach +Z.
+// Alle Gefährte außer dem Rennboot. Der Ruderer sitzt wie im Einer bei z = 0 und blickt nach +Z.
 // Die Tiere sind hier mit dem Kopf nach +Z gebaut; boat.js dreht sie in Fahrtrichtung (-Z).
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { hash } from './formen.js';
 
-export const CRAFTS = { einer: 'Rennboot', ente: 'Gummiente', matratze: 'Luftmatratze', einhorn: 'Einhorn' };
+export const CRAFTS = { einer: 'Rennboot', ente: 'Gummiente', matratze: 'Luftmatratze', einhorn: 'Einhorn', badewanne: 'Badewanne' };
 export const craftKey = (k) => (Object.hasOwn(CRAFTS, k) ? k : 'einer');
 export const isAnimal = (k) => k === 'ente' || k === 'einhorn';
 
@@ -13,6 +14,32 @@ const RAINBOW = ['#f0527a', '#f79a3e', '#f9d84a', '#5cc98a', '#4aa8e0', '#9a6fd6
 class Oval extends THREE.Curve {
   constructor(a, b, y) { super(); this.a = a; this.b = b; this.y = y; }
   getPoint(t, out = new THREE.Vector3()) { const w = t * Math.PI * 2; return out.set(Math.cos(w) * this.a, this.y, Math.sin(w) * this.b); }
+}
+
+// Rand der Badewanne: hinten (-Z) hochgezogen, am Wasserhahn etwas höher. t läuft einmal herum.
+const TUB = { a: 0.62, b: 1.06 };
+const oval = (c) => Math.sign(c) * Math.abs(c) ** 0.8;
+function tubRim(t, out) {
+  const x = TUB.a * oval(Math.cos(t)), z = TUB.b * oval(Math.sin(t)), step = THREE.MathUtils.smoothstep;
+  return out.set(x, 0.305 + 0.26 * step(-z, 0.4, 1.06) + 0.07 * step(z, 0.6, 1.06), z);
+}
+class Rim extends THREE.Curve { getPoint(t, out = new THREE.Vector3()) { return tubRim(t * Math.PI * 2, out); } }
+// Wannenschale vom Rand bis zum Boden, innen oder außen
+function tubShell(size, bottom, inside) {
+  const n = 64, m = 14, pos = [], idx = [], p = new THREE.Vector3();
+  for (let j = 0; j <= m; j++) for (let i = 0; i < n; i++) {
+    const f = (j / m) * Math.PI / 2, s = Math.cos(f) ** 0.42 * size;
+    tubRim((i / n) * Math.PI * 2, p);
+    pos.push(p.x * s, p.y - (p.y - bottom) * Math.sin(f), p.z * s);
+    if (j === m) continue;
+    const a = j * n + i, b = j * n + (i + 1) % n, c = a + n, d = b + n;
+    idx.push(...(inside ? [a, c, b, b, c, d] : [a, b, c, b, d, c]));
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('uv', new THREE.Float32BufferAttribute(new Float32Array((pos.length / 3) * 2), 2));
+  g.setIndex(idx); g.computeVertexNormals();
+  return g;
 }
 
 // add(geometrie, material) hängt ein Teil an das Boot. Alle Teile einer Farbe werden zu einem zusammengefasst.
@@ -97,6 +124,37 @@ export function buildCraft(key, color, add) {
       const x = (i - 2.5) * 0.055, end = [x * 2.4, 0.17 + Math.abs(i - 2.5) * 0.03, -1.5];
       tube(m, [[x * 0.6, 0.25, -1.1], [x * 1.4, 0.5, -1.23], [x * 2.1, 0.44, -1.42], end], 0.055); ball(m, end, [0.058, 0.058, 0.058]);
     });
+  } else if (key === 'badewanne') {
+    const enamel = new THREE.MeshStandardMaterial({ color: '#fffdf8', roughness: 0.16 }), chrome = new THREE.MeshStandardMaterial({ color: '#dfe6ea', roughness: 0.14, metalness: 0.75 });
+    const gold = new THREE.MeshStandardMaterial({ color: '#e8b23a', roughness: 0.25, metalness: 0.45 }), yellow = rubber('#ffd21f'), beak = rubber('#f5821f');
+    put(tubShell(1, -0.1, false), team); put(tubShell(0.95, 0.02, true), enamel);
+    put(new THREE.TubeGeometry(new Rim(), 90, 0.045, 12, true), enamel);
+    put(new THREE.CircleGeometry(1, 44), new THREE.MeshStandardMaterial({ color: '#8fd3e6', roughness: 0.12 }), [0, 0.135, 0], [-Math.PI / 2, 0, 0], [0.53, 0.92, 1]);
+    // Löwenfüße
+    for (const s of [-1, 1]) for (const z of [-0.66, 0.66]) {
+      ball(gold, [s * 0.5, 0.11, z], [0.085, 0.1, 0.1]);
+      tube(gold, [[s * 0.52, 0.1, z], [s * 0.62, 0.04, z * 1.06], [s * 0.64, -0.06, z * 1.1]], 0.04);
+    }
+    // Schaum am Innenrand, an zwei Stellen quillt er über
+    for (let i = 0; i < 46; i++) {
+      const t = (i / 46) * Math.PI * 2, p = tubRim(t, new THREE.Vector3()), k = 0.67 + hash(i, 1) * 0.08, r = 0.055 + hash(i, 2) * 0.04;
+      ball(white, [p.x * k, 0.15 + hash(i, 3) * 0.06, p.z * k], [r, r * 0.9, r]);
+    }
+    [[-0.44, 0.36, -0.72, 0.1], [-0.52, 0.35, -0.64, 0.08], [-0.58, 0.28, -0.7, 0.075], [-0.36, 0.43, -0.82, 0.085], [-0.6, 0.19, -0.66, 0.06],
+      [0.4, 0.33, 0.84, 0.09], [0.48, 0.34, 0.76, 0.07], [0.53, 0.26, 0.8, 0.065], [0.31, 0.37, 0.92, 0.07]].forEach(([x, y, z, r]) => ball(white, [x, y, z], [r, r, r]));
+    // Wasserhahn mit zwei Griffen am Fußende
+    tube(chrome, [[0, 0.33, 1.1], [0, 0.6, 1.12], [0, 0.73, 1.06], [0, 0.71, 0.97], [0, 0.65, 0.95]], 0.032);
+    tube(chrome, [[-0.17, 0.43, 1.08], [0, 0.43, 1.11], [0.17, 0.43, 1.08]], 0.024);
+    for (const s of [-1, 1]) {
+      put(new THREE.CylinderGeometry(0.026, 0.034, 0.12, 14), chrome, [s * 0.17, 0.45, 1.08]);
+      for (const turn of [0, Math.PI / 2]) put(new THREE.CapsuleGeometry(0.015, 0.1, 4, 10), chrome, [s * 0.17, 0.52, 1.08], [Math.PI / 2, 0, turn + 0.4]);
+      ball(s < 0 ? rubber('#e4483a') : rubber('#3a7fe4'), [s * 0.17, 0.535, 1.08], [0.02, 0.014, 0.02]);
+    }
+    // Quietscheentchen auf dem Rand, schaut dem Ruderer zu
+    const [dx, dy, dz] = [-0.36, 0.4, 0.93];
+    ball(yellow, [dx, dy + 0.045, dz], [0.085, 0.065, 0.1]); ball(yellow, [dx, dy + 0.14, dz - 0.05], [0.06, 0.058, 0.06]);
+    ball(yellow, [dx, dy + 0.085, dz + 0.1], [0.03, 0.03, 0.045], [-0.6, 0, 0]); ball(beak, [dx, dy + 0.13, dz - 0.115], [0.028, 0.011, 0.03]);
+    for (const s of [-1, 1]) ball(black, [dx + s * 0.027, dy + 0.158, dz - 0.1], [0.01, 0.012, 0.008]);
   } else {
     // Luftmatratze: Längsschläuche in Bootsfarbe und Weiß, Kopfkissen hinter dem Rücken
     for (let i = -3; i <= 3; i++) put(new THREE.CapsuleGeometry(0.1, 2.55, 6, 16), i % 2 ? white : team, [i * 0.165, 0.015, 0], [Math.PI / 2, 0, 0]);
