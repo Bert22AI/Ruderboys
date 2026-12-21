@@ -20,6 +20,11 @@ export const EGO_LAYER = 9;  // Körper der eigenen Anime-Figur ohne Kopf: nur i
 const HOLD = 0.97;           // Auslage, kurz vor dem Wasserfassen
 const DRIVE = 0.38;          // Anteil des Durchzugs am Schlag
 const UP = new THREE.Vector3(0, 1, 0);
+const DRV = { bq: new THREE.Quaternion(), pq: new THREE.Quaternion(), q: new THREE.Quaternion(), d: new THREE.Vector3(), x: new THREE.Vector3(), y: new THREE.Vector3(), z: new THREE.Vector3(), m: new THREE.Matrix4(),
+  up: new THREE.Vector3(0, 1, 0), down: new THREE.Vector3(0, -1, 0), lean: new THREE.Vector3(), o: new THREE.Vector3(), e: new THREE.Vector3(), nk: new THREE.Vector3(0, 0.6, 0.15), hd: new THREE.Vector3(0, 1, 0.12), ax: new THREE.Vector3(1, 0, 0) };
+const FOOT_A = new THREE.Vector3(0, Math.cos(0.7), Math.sin(0.7)), FOOT_N = new THREE.Vector3(0, Math.sin(0.7), -Math.cos(0.7)); // Stemmbrett
+const PALM0 = new THREE.Vector3(0.07, -0.02, 0);
+const INBOARD = 0.72; // Ruder innen kurz genug, dass sich die Griffe nicht überkreuzen
 const ss = THREE.MathUtils.smoothstep;
 const mix = THREE.MathUtils.lerp;
 
@@ -162,10 +167,10 @@ export class Boat {
     // Skulls
     this.oars = [-1, 1].map((s) => {
       const g = new THREE.Group();
-      const shaft = mesh(new THREE.CylinderGeometry(0.019, 0.023, 2.6, 10), shared.carbon, g);
-      shaft.rotation.z = Math.PI / 2; shaft.position.x = 0.45;
+      const shaft = mesh(new THREE.CylinderGeometry(0.019, 0.023, 2.48, 10), shared.carbon, g);
+      shaft.rotation.z = Math.PI / 2; shaft.position.x = 0.51;
       const grip = mesh(new THREE.CylinderGeometry(0.021, 0.021, 0.15, 10), shared.grip, g);
-      grip.rotation.z = Math.PI / 2; grip.position.x = -0.84;
+      grip.rotation.z = Math.PI / 2; grip.position.x = -INBOARD;
       const blade = mesh(new THREE.BoxGeometry(0.46, 0.2, 0.014), this.teamMat, g);
       blade.position.set(1.93, -0.01, 0);
       const tip = mesh(new THREE.BoxGeometry(0.09, 0.201, 0.016), shared.white, g);
@@ -260,51 +265,57 @@ export class Boat {
   }
 
   #drive() { // Knochen der Figur nach der berechneten Ruderhaltung ausrichten
-    const { vrm, bone, wp, raw, lens, ankleH, handL } = this.rider, J = this.joints, bq = this.body.getWorldQuaternion(new THREE.Quaternion()), pq = new THREE.Quaternion(), q = new THREE.Quaternion();
+    const { vrm, bone, wp, raw, lens, ankleH } = this.rider, J = this.joints, T = DRV, bq = this.body.getWorldQuaternion(T.bq), pq = T.pq, q = T.q;
+    // getWorldQuaternion/-Position rechnen nur die Eltern neu: kein teures Durchrechnen ganzer Teilbäume pro Knochen
     const aim = (name, from, to, rest) => {
       const n = bone(name); n.parent.getWorldQuaternion(pq);
-      q.setFromUnitVectors(rest, to.clone().sub(from).normalize()).premultiply(bq); // im Boot rechnen, dann mit dem Boot drehen
-      n.quaternion.copy(pq.invert().multiply(q)); n.updateMatrixWorld(true);
+      q.setFromUnitVectors(rest, T.d.subVectors(to, from).normalize()).premultiply(bq); // im Boot rechnen, dann mit dem Boot drehen
+      n.quaternion.copy(pq.invert().multiply(q));
     };
     const orient = (name, X, Y) => { // Knochen komplett ausrichten: lokale x- und y-Achse in Bootskoordinaten
-      const x = X.clone().normalize(), y = Y.clone().addScaledVector(x, -Y.dot(x)).normalize(), z = x.clone().cross(y);
+      const x = T.x.copy(X).normalize(), y = T.y.copy(Y).addScaledVector(x, -Y.dot(x)).normalize(), z = T.z.crossVectors(x, y);
       const n = bone(name); n.parent.getWorldQuaternion(pq);
-      q.setFromRotationMatrix(new THREE.Matrix4().makeBasis(x, y, z)).premultiply(bq);
-      n.quaternion.copy(pq.invert().multiply(q)); n.updateMatrixWorld(true);
+      q.setFromRotationMatrix(T.m.makeBasis(x, y, z)).premultiply(bq);
+      n.quaternion.copy(pq.invert().multiply(q));
     };
-    vrm.scene.position.set(0, 0, 0); vrm.scene.updateMatrixWorld(true);
-    const hip = this.body.localToWorld(J.hip.clone().setX(0));
+    vrm.scene.position.set(0, 0, 0);
     const h0 = this.body.worldToLocal(wp('hips'));
-    vrm.scene.position.copy(this.body.worldToLocal(hip)).sub(h0).add(V3(0, 0.03, 0)); vrm.scene.updateMatrixWorld(true);
-    const up = V3(0, 1, 0), down = V3(0, -1, 0), lean = J.neck.clone().sub(J.hip).normalize();
+    vrm.scene.position.copy(J.hip).setX(0).sub(h0); vrm.scene.position.y += 0.03;
+    const up = T.up, down = T.down, lean = T.lean.subVectors(J.neck, J.hip).normalize();
     aim('spine', J.hip, J.neck, up); aim('chest', J.hip, J.neck, up);
-    aim('neck', V3(0, 0, 0), lean.clone().add(V3(0, 0.6, 0.15)), up); aim('head', V3(0, 0, 0), V3(0, 1, 0.12), up);
-    vrm.humanoid.update(); vrm.scene.updateMatrixWorld(true);
-    const sc = vrm.scene.scale.x, loc = (n) => this.body.worldToLocal(raw(n).getWorldPosition(new THREE.Vector3()));
+    aim('neck', T.o, T.e.copy(lean).add(T.nk), up); aim('head', T.o, T.hd, up);
+    vrm.humanoid.update();
+    const sc = vrm.scene.scale.x, loc = (n, v = new THREE.Vector3()) => this.body.worldToLocal(raw(n).getWorldPosition(v));
     const ik = (a, b, l1, l2, pole) => { // Gelenk zwischen a und b mit festen Knochenlängen
       const dir = b.clone().sub(a), d = Math.min(dir.length(), (l1 + l2) * 0.999); dir.normalize();
       const x = (d * d + l1 * l1 - l2 * l2) / (2 * d), h = Math.sqrt(Math.max(0, l1 * l1 - x * x));
       const side = pole.clone().addScaledVector(dir, -pole.dot(dir)).normalize();
       return a.clone().addScaledVector(dir, x).addScaledVector(side, h);
     };
+    const palmOf = (side) => loc(side + 'MiddleProximal').add(loc(side + 'MiddleIntermediate')).add(loc(side + 'MiddleDistal')).multiplyScalar(1 / 3);
+    const hands = [];
     J.limbs.forEach((l, i) => {
       const side = i === 0 ? 'right' : 'left', s = i === 0 ? -1 : 1, arm = V3(s, 0, 0), L = lens[side];
       // Fuß flach aufs Stemmbrett: Sohle zeigt aufs Brett, Zehen am Brett entlang nach oben
-      const along = V3(0, Math.cos(0.7), Math.sin(0.7)), normal = V3(0, Math.sin(0.7), -Math.cos(0.7));
-      const ankle = V3(s * 0.1, 0.17, 0.61).addScaledVector(normal, 0.012 + ankleH).addScaledVector(along, -0.05);
+      const ankle = V3(s * 0.1, 0.17, 0.61).addScaledVector(FOOT_N, 0.012 + ankleH).addScaledVector(FOOT_A, -0.05);
       const hipP = loc(side + 'UpperLeg'), knee = ik(hipP, ankle, L.thigh * sc, L.shin * sc, V3(s * 0.22, 1, 0.3));
       aim(side + 'UpperLeg', hipP, knee, down); aim(side + 'LowerLeg', knee, ankle, down);
-      orient(side + 'Foot', V3(1, 0, 0), normal);
-      // Hand von oben um den Griff: Handrücken oben, Finger nach vorn und um den Griff gekrümmt
-      const sh = loc(side + 'UpperArm'), grip = l.hand.clone(), cross = 1 - ss(Math.abs(grip.x), 0.04, 0.2);
-      grip.x = s * Math.max(s * grip.x - 0.03, 0.06); grip.y += (s > 0 ? 0.045 : -0.01) * cross; // links über rechts, wie beim Skullen
-      const fwd = grip.clone().sub(sh).setY(0).normalize();
-      const wrist = grip.clone().addScaledVector(fwd, -handL * 0.8).add(V3(0, 0.022, 0));
+      orient(side + 'Foot', T.ax, FOOT_N);
+      // Hand von oben um den Griff: Handrücken oben, Finger nach vorn und um den Griff gekrümmt.
+      // Die Faust sitzt genau auf dem Griff: Abstand Handgelenk-Faust ist in Handrichtung immer gleich.
+      const sh = loc(side + 'UpperArm'), grip = l.hand, fwd = grip.clone().sub(sh).setY(0).normalize(), cr = fwd.clone().cross(up);
+      const o = this.rider.palm?.[side] ?? PALM0, wrist = grip.clone().addScaledVector(fwd, -o.x).addScaledVector(up, -o.y).addScaledVector(cr, -o.z);
       const elbow = ik(sh, wrist, L.upper * sc, L.fore * sc, V3(s * 0.8, -0.7, -0.4));
       aim(side + 'UpperArm', sh, elbow, arm); aim(side + 'LowerArm', elbow, wrist, arm);
       orient(side + 'Hand', fwd.clone().multiplyScalar(s), up);
+      hands.push([side, fwd, cr]);
     });
     vrm.humanoid.update();
+    if (!this.rider.palm) { // einmalig messen, wo die Faust relativ zum Handgelenk liegt
+      this.rider.palm = {};
+      for (const [side, fwd, cr] of hands) { const d = palmOf(side).sub(loc(side + 'Hand')); this.rider.palm[side] = V3(d.dot(fwd), d.dot(up), d.dot(cr)); }
+      this.#drive();
+    }
   }
 
   // Ein Schlag hat begonnen: Animation sanft auf den Schlagbeginn ziehen.
@@ -366,7 +377,7 @@ export class Boat {
     this.head.position.set(0, this.neck.y + 0.2, this.neck.z + Math.sin(lean) * 0.13 + 0.015);
 
     const handleZ = this.neck.z + mix(0.5, this.rider ? 0.25 : 0.13, arms); // Anime-Figur hat einen dickeren Oberkörper
-    const sin = THREE.MathUtils.clamp(handleZ / 0.88, -0.6, 0.92), cos = Math.sqrt(1 - sin * sin);
+    const z = handleZ / (INBOARD + 0.03), sin = z > 0 ? 0.92 * Math.tanh(z / 0.92) : -0.7 * Math.tanh(-z / 0.7), cos = Math.sqrt(1 - sin * sin);
     const bladeY = mix(0.13, -0.1, wet);
     const X = new THREE.Vector3(), Y = new THREE.Vector3(), Z = new THREE.Vector3();
     const hands = this.oars.map(({ g, s }, i) => {
@@ -377,7 +388,7 @@ export class Boat {
       g.quaternion.setFromRotationMatrix(tmp.m.makeBasis(X, Y, Z));
       g.rotateX(s * feather * 1.45);
       this.blades[i].copy(g.position).addScaledVector(X, 1.95);
-      return new THREE.Vector3().copy(g.position).addScaledVector(X, -0.84);
+      return new THREE.Vector3().copy(g.position).addScaledVector(X, -INBOARD);
     });
 
     const shoulder = new THREE.Vector3(), elbow = new THREE.Vector3(), knee = new THREE.Vector3();
