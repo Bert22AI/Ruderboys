@@ -3,6 +3,17 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
 import { buildCraft, craftKey, isAnimal } from './gefaehrte.js';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { VRMLoaderPlugin, VRMUtils } from '@pixiv/three-vrm';
+import { applyLook } from './figur.js';
+import { ANIME } from './anime.js';
+
+// ---------- Anime-Figur aus VRoid (VRM) ----------
+// Die Datei wird einmal geladen; jedes Boot baut daraus seine eigene Figur.
+let riderFile = null;
+export async function loadRider(url) { try { riderFile = await (await fetch(url)).arrayBuffer(); } catch { riderFile = null; } }
+const V3 = (x, y, z) => new THREE.Vector3(x, y, z);
+const FINGERS = ['Thumb', 'Index', 'Middle', 'Ring', 'Little'];
 
 export const HEAD_LAYER = 1; // Kopf: in der Ego-Sicht ausgeblendet
 const HOLD = 0.97;           // Auslage, kurz vor dem Wasserfassen
@@ -92,7 +103,8 @@ export class Boat {
   #go = false;    // Schlag gemeldet, Auslage darf in den Durchzug übergehen
   #wasDrive = false;
 
-  constructor(color, seed = 0, craft = 'einer') {
+  constructor(color, seed = 0, craft = 'einer', look = null) {
+    this.look = look;
     this.craft = craftKey(craft);
     this.float = this.craft === 'einer' ? 1 : 2.6; // Aufblasbares schaukelt mehr
     this.sway = (seed % 63) / 10;
@@ -198,6 +210,98 @@ export class Boat {
     this.wake.position.set(0, 0.025, 12); this.wake.renderOrder = 2;
     this.group.add(this.wake);
     this.pose();
+    if (riderFile) this.#addRider();
+  }
+
+  async #addRider() {
+    const loader = new GLTFLoader().register((p) => new VRMLoaderPlugin(p));
+    const vrm = (await loader.parseAsync(riderFile.slice(0), '')).userData.vrm; VRMUtils.rotateVRM0(vrm);
+    if (this.disposed) { VRMUtils.deepDispose(vrm.scene); return; }
+    vrm.scene.updateMatrixWorld(true);
+    applyLook(vrm, this.look, HEAD_LAYER);
+    vrm.firstPerson?.setup({ firstPersonOnlyLayer: 9, thirdPersonOnlyLayer: HEAD_LAYER }); // Gesicht und Haare nicht in der Ego-Sicht
+    vrm.scene.traverse((o) => { if (o.isMesh) { o.frustumCulled = false; o.castShadow = true; } });
+    const bone = (n) => vrm.humanoid.getNormalizedBoneNode(n), wp = (n) => bone(n).getWorldPosition(new THREE.Vector3());
+    vrm.scene.updateMatrixWorld(true);
+    const leg = wp('leftUpperLeg').distanceTo(wp('leftLowerLeg')) + wp('leftLowerLeg').distanceTo(wp('leftFoot'));
+    vrm.scene.scale.setScalar(0.91 / leg); // Beinlänge passend zu Rollsitz und Stemmbrett
+    const ankleH = wp('leftFoot').y, handL = wp('leftHand').distanceTo(wp('leftMiddleProximal')); // in Ruhehaltung, schon skaliert
+    this.body.add(vrm.scene);
+    // Rumpf und Arme auf Ruderer-Maße strecken (Anime-Figuren haben kurze Oberkörper und lange Beine)
+    const raw = (n) => vrm.humanoid.getRawBoneNode(n), s0 = vrm.scene.scale.x;
+    vrm.scene.updateMatrixWorld(true);
+    const torso = wp('hips').distanceTo(wp('neck')), kt = THREE.MathUtils.clamp(0.5 / torso, 1, 2);
+    for (const n of ['spine', 'chest', 'upperChest', 'neck']) raw(n)?.position.multiplyScalar(kt);
+    const armL = (wp('leftUpperArm').distanceTo(wp('leftLowerArm')) + wp('leftLowerArm').distanceTo(wp('leftHand'))), ka = THREE.MathUtils.clamp(0.56 / armL, 1, 1.6);
+    for (const side of ['left', 'right']) for (const n of ['LowerArm', 'Hand']) raw(side + n).position.multiplyScalar(ka);
+    vrm.scene.updateMatrixWorld(true);
+    const rp = (n) => raw(n).getWorldPosition(new THREE.Vector3()), len = (a, b) => rp(a).distanceTo(rp(b)) / vrm.scene.scale.x;
+    const lens = {}; for (const side of ['left', 'right']) lens[side] = { upper: len(side + 'UpperArm', side + 'LowerArm'), fore: len(side + 'LowerArm', side + 'Hand'), thigh: len(side + 'UpperLeg', side + 'LowerLeg'), shin: len(side + 'LowerLeg', side + 'Foot') };
+    vrm.springBoneManager?.setInitState?.();
+    this.simple = [this.torso, this.pelvis, this.neckMesh, this.head, ...this.limbs.flatMap((l) => [l.thigh, l.shin, l.knee, l.upper, l.fore, l.cap, l.hand, l.shoe])];
+    // Hände zur Faust um den Griff
+    for (const side of ['left', 'right']) for (const f of FINGERS) for (const j of ['Proximal', 'Intermediate', 'Distal']) {
+      const n = bone(side + f + (f === 'Thumb' && j === 'Proximal' ? 'Metacarpal' : j)); if (!n) continue;
+      n.rotation.set(0, f === 'Thumb' ? (side === 'left' ? -0.5 : 0.5) : 0, (f === 'Thumb' ? 0.3 : j === 'Distal' ? 0.7 : j === 'Intermediate' ? 1.25 : 1.05) * (side === 'left' ? -1 : 1));
+    }
+    this.rider = { vrm, bone, wp, raw, lens, ankleH, handL };
+    this.#showRider();
+    this.pose();
+  }
+
+  // Anime-Stil: VRoid-Figur, sonst die einfache Figur aus Grundformen
+  #showRider() {
+    const on = !!ANIME.value;
+    if (!this.rider || this.rider.shown === on) return;
+    this.rider.shown = on; this.rider.vrm.scene.visible = on;
+    for (const m of this.simple) m.visible = !on;
+  }
+
+  #drive() { // Knochen der Figur nach der berechneten Ruderhaltung ausrichten
+    const { vrm, bone, wp, raw, lens, ankleH, handL } = this.rider, J = this.joints, bq = this.body.getWorldQuaternion(new THREE.Quaternion()), pq = new THREE.Quaternion(), q = new THREE.Quaternion();
+    const aim = (name, from, to, rest) => {
+      const n = bone(name); n.parent.getWorldQuaternion(pq);
+      q.setFromUnitVectors(rest, to.clone().sub(from).normalize()).premultiply(bq); // im Boot rechnen, dann mit dem Boot drehen
+      n.quaternion.copy(pq.invert().multiply(q)); n.updateMatrixWorld(true);
+    };
+    const orient = (name, X, Y) => { // Knochen komplett ausrichten: lokale x- und y-Achse in Bootskoordinaten
+      const x = X.clone().normalize(), y = Y.clone().addScaledVector(x, -Y.dot(x)).normalize(), z = x.clone().cross(y);
+      const n = bone(name); n.parent.getWorldQuaternion(pq);
+      q.setFromRotationMatrix(new THREE.Matrix4().makeBasis(x, y, z)).premultiply(bq);
+      n.quaternion.copy(pq.invert().multiply(q)); n.updateMatrixWorld(true);
+    };
+    vrm.scene.position.set(0, 0, 0); vrm.scene.updateMatrixWorld(true);
+    const hip = this.body.localToWorld(J.hip.clone().setX(0));
+    const h0 = this.body.worldToLocal(wp('hips'));
+    vrm.scene.position.copy(this.body.worldToLocal(hip)).sub(h0).add(V3(0, 0.03, 0)); vrm.scene.updateMatrixWorld(true);
+    const up = V3(0, 1, 0), down = V3(0, -1, 0), lean = J.neck.clone().sub(J.hip).normalize();
+    aim('spine', J.hip, J.neck, up); aim('chest', J.hip, J.neck, up);
+    aim('neck', V3(0, 0, 0), lean.clone().add(V3(0, 0.6, 0.15)), up); aim('head', V3(0, 0, 0), V3(0, 1, 0.12), up);
+    vrm.humanoid.update(); vrm.scene.updateMatrixWorld(true);
+    const sc = vrm.scene.scale.x, loc = (n) => this.body.worldToLocal(raw(n).getWorldPosition(new THREE.Vector3()));
+    const ik = (a, b, l1, l2, pole) => { // Gelenk zwischen a und b mit festen Knochenlängen
+      const dir = b.clone().sub(a), d = Math.min(dir.length(), (l1 + l2) * 0.999); dir.normalize();
+      const x = (d * d + l1 * l1 - l2 * l2) / (2 * d), h = Math.sqrt(Math.max(0, l1 * l1 - x * x));
+      const side = pole.clone().addScaledVector(dir, -pole.dot(dir)).normalize();
+      return a.clone().addScaledVector(dir, x).addScaledVector(side, h);
+    };
+    J.limbs.forEach((l, i) => {
+      const side = i === 0 ? 'right' : 'left', s = i === 0 ? -1 : 1, arm = V3(s, 0, 0), L = lens[side];
+      // Fuß flach aufs Stemmbrett: Sohle zeigt aufs Brett, Zehen am Brett entlang nach oben
+      const along = V3(0, Math.cos(0.7), Math.sin(0.7)), normal = V3(0, Math.sin(0.7), -Math.cos(0.7));
+      const ankle = V3(s * 0.1, 0.17, 0.61).addScaledVector(normal, 0.012 + ankleH).addScaledVector(along, -0.05);
+      const hipP = loc(side + 'UpperLeg'), knee = ik(hipP, ankle, L.thigh * sc, L.shin * sc, V3(s * 0.22, 1, 0.3));
+      aim(side + 'UpperLeg', hipP, knee, down); aim(side + 'LowerLeg', knee, ankle, down);
+      orient(side + 'Foot', V3(1, 0, 0), normal);
+      // Hand von oben um den Griff: Handrücken oben, Finger nach vorn und um den Griff gekrümmt
+      const sh = loc(side + 'UpperArm'), grip = l.hand.clone().add(V3(-s * 0.03, 0, 0));
+      const fwd = grip.clone().sub(sh).setY(0).normalize();
+      const wrist = grip.clone().addScaledVector(fwd, -handL * 0.8).add(V3(0, 0.022, 0));
+      const elbow = ik(sh, wrist, L.upper * sc, L.fore * sc, V3(s * 0.8, -0.7, -0.4));
+      aim(side + 'UpperArm', sh, elbow, arm); aim(side + 'LowerArm', elbow, wrist, arm);
+      orient(side + 'Hand', fwd.clone().multiplyScalar(s), up);
+    });
+    vrm.humanoid.update();
   }
 
   // Ein Schlag hat begonnen: Animation sanft auf den Schlagbeginn ziehen.
@@ -224,6 +328,7 @@ export class Boat {
       this.phase += (0.62 - this.phase) * (1 - Math.exp(-dt * 2));
     }
     this.pose();
+    if (this.rider?.shown) this.rider.vrm.update(dt);
     const inDrive = this.phase > 0.02 && this.phase < DRIVE;
     if (rowing && inDrive !== this.#wasDrive) this.onSplash?.(inDrive, this.blades);
     this.#wasDrive = inDrive;
@@ -283,7 +388,10 @@ export class Boat {
       joint(knee, hipJ, foot, 0.455, pole.set(l.s * 0.22, 1, 0));
       between(l.thigh, hipJ, knee); between(l.shin, knee, foot);
       l.knee.position.copy(knee);
+      (this.joints ??= { limbs: [{}, {}] }).limbs[i] = { shoulder: shoulder.clone(), elbow: elbow.clone(), hand: hands[i].clone(), hip: hipJ.clone(), knee: knee.clone(), foot: foot.clone() };
     });
+    this.joints.hip = this.hip.clone(); this.joints.neck = this.neck.clone();
+    if (this.rider) { this.#showRider(); if (this.rider.shown) this.#drive(); }
   }
 
   drawScreen(pace, spm, dist) {
@@ -303,6 +411,8 @@ export class Boat {
     this.group.removeFromParent();
     this.group.traverse((o) => o.geometry?.dispose());
     this.screenTex.dispose();
+    if (this.rider) VRMUtils.deepDispose(this.rider.vrm.scene);
+    this.disposed = true;
   }
 }
 

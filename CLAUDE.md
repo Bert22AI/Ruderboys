@@ -17,6 +17,9 @@ Browser-App zum gemeinsamen Rudern mit Concept2 PM5. Oberfläche, Kommentare und
 - `js/see.js`: echte Seen mit Rundkurs, `js/seen-daten.js`: erzeugte Kartendaten, nicht von Hand ändern
 - `js/boat.js`: Einer und Ruderer mit Animation, `js/gefaehrte.js`: Ente, Luftmatratze, Einhorn, Badewanne. Neue Gefährte in `CRAFTS` eintragen und in `buildCraft` bauen, die Auswahl ergänzt sich von selbst
 - `js/formen.js`: gemeinsame Helfer
+- `js/anime.js`: Anime-Stil (Zwei-Ton-Licht, Umrisse, Farben), umschaltbar über `ANIME.value` (Knopf „Stil“, Taste S)
+- `js/figur.js`: sechs Varianten der VRoid-Figur `models/ernie.vrm` (Anzugfarbe, Haare, Kappe, Locken); Bilder für die Auswahl in `models/figuren/`. Jede Figur im Raum nur einmal (`FIGURES` in `room.js`)
+- `js/gags.js`: Angler im Kahn, Bierkisten, schräge Schilder, nur im Anime-Stil
 - `js/logbuch.js`: Training aufzeichnen (`Recorder`) und eintragen, `netlify/functions/logbuch.mjs`: Anmeldung und Upload zu Concept2 (API: https://log.concept2.com/developers/documentation/)
 
 ## Regeln, die leicht kaputtgehen

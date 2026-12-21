@@ -1,7 +1,11 @@
 import * as THREE from 'three';
+import { ANIME, AnimePass } from './anime.js';
 import { PM5, SimErg, speedToWatts } from './erg.js';
-import { Room, newCode, cleanCode, newId } from './room.js';
-import { Boat, HEAD_LAYER } from './boat.js';
+import { Room, newCode, cleanCode, newId, FIGURES } from './room.js';
+import { Boat, HEAD_LAYER, loadRider } from './boat.js';
+import { LOOKS } from './figur.js';
+const lookFor = (m, seed) => LOOKS[m.figur] || LOOKS[FIGURES[seed % FIGURES.length]];
+const FIGURE_NAMES = { blau: 'Blau', rot: 'Rot', gruen: 'Grün', orange: 'Orange mit Kappe', lila: 'Lila', tuerkis: 'Türkis mit Locken' };
 import { CRAFTS, craftKey, isAnimal } from './gefaehrte.js';
 import { World, THEMES, DETAIL_LAYER } from './world.js';
 import { lakeInfo } from './see.js';
@@ -37,6 +41,7 @@ mirrorCam.layers.enable(HEAD_LAYER);
 const TAG_LAYER = 2; // Namensschilder: nicht in der Wasserspiegelung
 camera.layers.enable(TAG_LAYER); camera.layers.enable(DETAIL_LAYER); mirrorCam.layers.enable(TAG_LAYER);
 const world = new World(scene);
+const animePass = new AnimePass();
 let quality = Math.min(devicePixelRatio, 1.75);
 
 const mirrorRT = new THREE.WebGLRenderTarget(16, 16, { type: THREE.HalfFloatType, samples: 4 });
@@ -92,7 +97,7 @@ const boats = new Map(); // id -> { member, track, model, tag, stats }
 function makeTag(member) {
   const c = document.createElement('canvas'); c.width = 512; c.height = 144;
   const map = new THREE.CanvasTexture(c); map.colorSpace = THREE.SRGBColorSpace; map.wrapS = THREE.RepeatWrapping;
-  const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map, transparent: true, depthTest: false, fog: false, sizeAttenuation: false, toneMapped: false }));
+  const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map, transparent: true, depthTest: false, depthWrite: false, fog: false, sizeAttenuation: false, toneMapped: false }));
   sprite.renderOrder = 20; sprite.scale.set(0.2, 0.056, 1); sprite.center.set(0.5, 0); sprite.layers.set(TAG_LAYER);
   scene.add(sprite);
   return { sprite, map, text: '', draw(gap) {
@@ -121,12 +126,12 @@ function upsertBoat(m) {
     boats.set(m.id, b);
     if (m.id !== me.id) b.tag = makeTag(() => b.member);
   }
-  const recolor = !b.model || b.member.color !== m.color || b.model.craft !== craftKey(m.craft);
+  const recolor = !b.model || b.member.color !== m.color || b.model.craft !== craftKey(m.craft) || (b.member.figur || '') !== (m.figur || '');
   b.member = m;
   if (recolor) {
     b.model?.dispose();
     const seed = [...m.id].reduce((a, c) => (a * 31 + c.charCodeAt(0)) >>> 0, 7);
-    b.model = new Boat(m.color, seed, m.craft);
+    b.model = new Boat(m.color, seed, m.craft, lookFor(m, seed));
     b.model.onSplash = (drive, blades) => {
       const g = b.model.group;
       if (g.position.distanceTo(origin) > 120) return;
@@ -165,7 +170,7 @@ const sound = {
 };
 
 // ---------- Zustand ----------
-const me = { id: store.get('id', null) || newId(), name: store.get('name', ''), color: store.get('color', COLORS[0]), craft: craftKey(store.get('craft', 'einer')), lane: null, demo: false, bot: false, pos: 0 };
+const me = { id: store.get('id', null) || newId(), name: store.get('name', ''), color: store.get('color', COLORS[0]), craft: craftKey(store.get('craft', 'einer')), figur: FIGURES.includes(store.get('figur', '')) ? store.get('figur', '') : 'blau', lane: null, demo: false, bot: false, pos: 0 };
 // Zwei Fenster im selben Browser dürfen nicht dieselbe Kennung haben.
 me.id = (() => { try { const s = sessionStorage.getItem('rudern.id') || newId(); sessionStorage.setItem('rudern.id', s); return s; } catch { return me.id; } })();
 
@@ -291,7 +296,7 @@ function showError(t) { if (lobby) $('lobbyError').textContent = t; else if (t) 
 // ---------- Raum ----------
 function enter(code) {
   me.name = $('name').value.trim() || 'Gast';
-  store.set('name', me.name); store.set('color', me.color);
+  store.set('name', me.name); store.set('color', me.color); store.set('figur', me.figur); wantedFigure = me.figur;
   for (const id of [...boats.keys()]) removeBoat(id);
   lobby = false; race = null; world.setRace(null);
   self.offset = 0; self.base = erg?.rowed ?? 0; self.prev = null; rowedStart.at = erg?.rowed ?? 0;
@@ -303,7 +308,10 @@ function enter(code) {
   room = new Room(me, () => race && { id: race.id, dist: race.dist, el: performance.now() - race.goAt, results: [...race.results.values()] }, () => lake);
   const r = room;
   const on = (type, fn) => r.addEventListener(type, (e) => room === r && fn(e.detail));
-  on('member', (m) => { const isNew = !boats.has(m.id); upsertBoat(m); if (isNew && !bots.has(m.id)) toast(`${m.name} ist dabei`); });
+  on('member', (m) => {
+    const isNew = !boats.has(m.id); upsertBoat(m); if (isNew && !bots.has(m.id) && m.id !== me.id) toast(`${m.name} ist dabei`);
+    if (m.id === me.id && m.figur && m.figur !== wantedFigure) { wantedFigure = m.figur; toast(`Deine Figur hat schon jemand. Du ruderst als ${FIGURE_NAMES[m.figur]}.`, 6000); }
+  });
   on('bye', (id) => { if (id === me.id) return; const b = boats.get(id); if (b && !b.member.bot) toast(`${b.member.name} ist raus`); removeBoat(id); });
   on('state', (s) => {
     const b = boats.get(s.id);
@@ -450,6 +458,16 @@ function drawResults() {
 let toastTimer;
 function toast(t, ms = 3500) { $('toast').textContent = t; $('toast').hidden = false; clearTimeout(toastTimer); toastTimer = setTimeout(() => ($('toast').hidden = true), ms); }
 
+// Sprechblase, die kurz aufploppt (alle 500 m mit der Zeit für die letzten 500 m)
+let sprechTimer;
+function say(text, ms = 4500) {
+  const b = $('sprech'); b.textContent = text; b.hidden = false;
+  b.classList.remove('pop'); void b.offsetWidth; b.classList.add('pop');
+  clearTimeout(sprechTimer); sprechTimer = setTimeout(() => (b.hidden = true), ms);
+}
+const QUIPS = ['Da staunt der Hecht!', 'Läuft wie geschmiert!', 'Nicht nachlassen, Keule!', 'Mehr Dampf auf die Riemen!', 'Die Enten gucken schon neidisch.', 'Hui, das zieht!', 'Weiter so, du Wasserratte!', 'Schaum vorm Bug!'];
+const split = { mark: 0, at: 0 };
+
 function gapText(g) {
   if (Math.abs(g) < 1) return 'gleichauf';
   return `${g > 0 ? '+' : '−'}${Math.abs(g) < 1000 ? Math.round(Math.abs(g)) + ' m' : (Math.abs(g) / 1000).toFixed(1).replace('.', ',') + ' km'}`;
@@ -472,6 +490,12 @@ function drawHud() {
   const toGo = !racing && goalOn() && goal.kind === 'strecke';
   const dist = racing ? race.dist - Math.max(pos, 0) : toGo ? Math.ceil(goalLeft()) : rowed;
   $('mDist').textContent = metres(dist);
+  const mark = Math.floor(Math.max(rowed, 0) / 500);
+  if (mark !== split.mark) {
+    const time = d?.elapsed || 0;
+    if (mark === split.mark + 1 && ANIME.value && time > split.at) say(`${metres(mark * 500)} m! Die letzten 500 in ${clock(Math.round(time - split.at))}. ${QUIPS[Math.floor(Math.random() * QUIPS.length)]}`);
+    split.mark = mark; split.at = time;
+  }
   $('mDistLabel').textContent = racing ? 'Meter bis ins Ziel' : toGo ? `Meter bis ${goalName()}` : 'Meter';
   const raceClock = race?.going && !race.guest, timeLeft = !raceClock && goalOn() && goal.kind === 'zeit';
   const t = raceClock ? (race.mine ?? performance.now() - race.goAt) / 1000 : timeLeft ? Math.ceil(goalLeft()) : waiting() ? 0 : d?.elapsed || 0;
@@ -574,7 +598,8 @@ function frame(now) {
   if (now - hudAt > 200 && !lobby) { hudAt = now; drawHud(); drawMap(); }
 
   renderer.shadowMap.needsUpdate = true;
-  renderer.setRenderTarget(null); renderer.render(scene, camera);
+  if (ANIME.value) animePass.render(renderer, scene, camera);
+  else { renderer.setRenderTarget(null); renderer.render(scene, camera); }
 
   const showMirror = !lobby && view === 'ego' && mirrorRect;
   if (showMirror) {
@@ -664,6 +689,9 @@ $('lakes').append(...Object.entries(LAKE_NAMES).map(([key, name]) => {
 }));
 
 function applyView() { $('bView').textContent = `Ansicht: ${VIEWS[view]}`; $('mirror').hidden = view !== 'ego'; look.yaw = look.pitch = 0; store.set('view', view); resize(); }
+const STYLES = { anime: 'Anime', natur: 'Natur' };
+let style = store.get('style', 'anime'); if (!STYLES[style]) style = 'anime';
+function applyStyle() { ANIME.value = style === 'anime' ? 1 : 0; $('bStyle').textContent = `Stil: ${STYLES[style]}`; store.set('style', style); }
 function applyTheme() { world.setTheme(theme); renderer.toneMappingExposure = world.theme.exposure; $('bTheme').textContent = `Licht: ${THEMES[theme].name}`; store.set('theme', theme); }
 function applySound() { $('bSound').textContent = sound.on ? 'Ton an' : 'Ton aus'; $('bSound').setAttribute('aria-pressed', sound.on); store.set('sound', sound.on); }
 const cycle = (obj, key) => { const k = Object.keys(obj); return k[(k.indexOf(key) + 1) % k.length]; };
@@ -686,6 +714,14 @@ $('colors').append(...COLORS.map((c, i) => {
   const b = document.createElement('button');
   b.type = 'button'; b.style.background = c; b.setAttribute('aria-label', ['Orange', 'Gelb', 'Grün', 'Blau', 'Violett', 'Pink'][i]); b.setAttribute('aria-pressed', c === me.color);
   b.onclick = () => { me.color = c; [...$('colors').children].forEach((o) => o.setAttribute('aria-pressed', o === b)); drawCrafts(); lobbyScene(); };
+  return b;
+}));
+let wantedFigure = me.figur;
+$('figures').append(...FIGURES.map((f) => {
+  const b = document.createElement('button');
+  b.type = 'button'; b.setAttribute('aria-label', FIGURE_NAMES[f]); b.title = FIGURE_NAMES[f]; b.setAttribute('aria-pressed', f === me.figur);
+  const img = document.createElement('img'); img.src = `models/figuren/${f}.png`; img.alt = ''; b.append(img);
+  b.onclick = () => { me.figur = f; [...$('figures').children].forEach((o) => o.setAttribute('aria-pressed', o === b)); store.set('figur', f); lobbyScene(); };
   return b;
 }));
 // ---------- Aufklappfelder ----------
@@ -727,7 +763,7 @@ function drawCrafts() {
   cam.position.set(4.3, 2.5, 5.4); cam.lookAt(0, 0.42, 0.15); cam.layers.enable(HEAD_LAYER);
   renderer.setPixelRatio(1); renderer.setSize(220, 150, false);
   for (const o of $('crafts').querySelectorAll('input')) {
-    const b = new Boat(me.color, 7, o.value); b.wake.visible = false; b.phase = 0.62; b.pose(); s.add(b.group);
+    const b = new Boat(me.color, 7, o.value, LOOKS[me.figur]); b.wake.visible = false; b.phase = 0.62; b.pose(); s.add(b.group);
     const animal = isAnimal(o.value); // Tiere von schräg vorn zeigen
     cam.position.set(animal ? 5.6 : 4.3, 2.5, animal ? -4 : 5.4); cam.lookAt(0, 0.42, animal ? -0.2 : 0.15);
     cam.zoom = o.value === 'einer' ? 1 : 1.5; cam.updateProjectionMatrix();
@@ -780,6 +816,7 @@ $('copy').onclick = async () => {
   try { await navigator.clipboard.writeText(location.href); toast(local ? 'Kopiert. Achtung: Dieser Link funktioniert nur auf diesem PC, solange die App nicht im Internet liegt.' : 'Link kopiert', local ? 8000 : 3000); } catch { toast('Kopieren nicht möglich. Nimm den Link aus der Adresszeile.'); }
 };
 $('bView').onclick = () => { view = cycle(VIEWS, view); applyView(); };
+$('bStyle').onclick = () => { style = cycle(STYLES, style); applyStyle(); };
 $('bCraft').onclick = () => setCraft(cycle(CRAFTS, me.craft));
 $('bTheme').onclick = () => { theme = cycle(THEMES, theme); applyTheme(); };
 $('bSound').onclick = () => { sound.on = !sound.on; applySound(); sound.beep(660, 0.15); };
@@ -798,6 +835,7 @@ addEventListener('keydown', (e) => {
   if (lobby || e.target.matches('input') || document.querySelector('dialog[open]')) return;
   if (e.key === 'v') $('bView').click();
   if (e.key === 'l') $('bTheme').click();
+  if (e.key === 's') $('bStyle').click();
 });
 // Knöpfe ausblenden, solange niemand die Maus oder den Bildschirm berührt.
 let idleTimer;
@@ -805,6 +843,7 @@ const wake = () => { document.body.classList.remove('idle'); clearTimeout(idleTi
 for (const t of ['pointermove', 'pointerdown', 'keydown', 'focusin']) addEventListener(t, wake);
 addEventListener('pagehide', () => { keepTraining(); room?.leave(); });
 
-applyTheme(); applyView(); applySound(); showDevice(); useLake(lake); setCraft(me.craft); drawCrafts();
+await loadRider('models/ernie.vrm');
+applyStyle(); applyTheme(); applyView(); applySound(); showDevice(); useLake(lake); setCraft(me.craft); drawCrafts();
 document.fonts?.load('700 20px "Barlow Condensed"');
 requestAnimationFrame(frame);

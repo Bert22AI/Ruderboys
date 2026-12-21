@@ -5,6 +5,7 @@
 const PREFIX = 'bootshaus-rudern-';
 const ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 export const MAX_BOATS = 8;
+export const FIGURES = ['blau', 'rot', 'gruen', 'orange', 'lila', 'tuerkis']; // Anime-Figuren, jede im Raum nur einmal
 
 export const newCode = () =>
   Array.from(crypto.getRandomValues(new Uint8Array(6)), (b) => ALPHABET[b % ALPHABET.length]).join('');
@@ -21,6 +22,7 @@ const cleanMember = (m) => ({
   color: /^#[0-9a-f]{6}$/i.test(m?.color) ? m.color : '#e4572e',
   lane: m?.lane == null ? null : Math.round(num(m.lane, 0, MAX_BOATS - 1)),
   craft: text(m?.craft, 12),
+  figur: FIGURES.includes(m?.figur) ? m.figur : '',
   bot: !!m?.bot,
   demo: !!m?.demo,
   pos: num(m?.pos, -1e6, 1e6),
@@ -143,6 +145,15 @@ export class Room extends EventTarget {
     return [3, 4, 2, 5, 1, 6, 0, 7].find((l) => !used.has(l)) ?? null;
   }
 
+  // Menschen bekommen ihre Wunschfigur, wenn kein anderer Mensch sie hat; sonst die erste freie.
+  // Tempoboote nehmen, was noch übrig ist.
+  #freeFigure(m) {
+    const others = [...this.members.values()].filter((o) => o.id !== m.id);
+    const people = new Set(others.filter((o) => !o.bot).map((o) => o.figur)), all = new Set(others.map((o) => o.figur));
+    if (!m.bot && m.figur && !people.has(m.figur)) return m.figur;
+    return FIGURES.find((f) => !all.has(f)) ?? FIGURES.find((f) => !people.has(f)) ?? FIGURES[others.length % FIGURES.length];
+  }
+
   #claimOwn() { for (const m of this.mine.values()) this.#seat(m); }
 
   #seat(raw, wish = raw.lane) {
@@ -151,6 +162,7 @@ export class Room extends EventTarget {
     if (!known && this.members.size >= MAX_BOATS) return null;
     const taken = [...this.members.values()].some((o) => o.lane === wish && o.id !== m.id);
     m.lane = known ? known.lane : wish != null && !taken ? wish : this.#freeLane();
+    m.figur = known?.figur || this.#freeFigure(m);
     this.#upsert(m);
     return m;
   }
@@ -231,7 +243,7 @@ export class Room extends EventTarget {
   #upsert(m) {
     if (!m.id) return;
     this.members.set(m.id, m);
-    if (this.mine.has(m.id)) this.mine.get(m.id).lane = m.lane;
+    if (this.mine.has(m.id)) Object.assign(this.mine.get(m.id), { lane: m.lane, figur: m.figur });
     this.emit('member', m);
   }
   #remove(id) { if (this.members.delete(id)) this.emit('bye', id); }

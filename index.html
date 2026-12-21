@@ -9,11 +9,13 @@
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/barlow-condensed@5.1.1/700.css">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/barlow@5.1.1/400.css">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/barlow@5.1.1/600.css">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/bangers@5.3.1/400.css">
 <link rel="stylesheet" href="style.css">
 <script type="importmap">
 { "imports": {
   "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.min.js",
-  "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
+  "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/",
+  "@pixiv/three-vrm": "https://cdn.jsdelivr.net/npm/@pixiv/three-vrm@3.6.1/lib/three-vrm.module.min.js"
 } }
 </script>
 <script defer src="https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js"></script>
@@ -35,6 +37,11 @@
         <div id="colors"></div>
       </fieldset>
     </div>
+
+    <fieldset class="figures">
+      <legend>Deine Figur</legend>
+      <div id="figures"></div>
+    </fieldset>
 
     <div class="picks">
       <details class="pick" name="pick">
@@ -126,6 +133,7 @@
   <nav id="tools">
     <button id="bView" title="Taste V">Ansicht: Ego</button>
     <button id="bTheme" title="Taste L">Licht: Morgen</button>
+    <button id="bStyle" title="Taste S">Stil: Anime</button>
     <button id="bCraft">Gefährt: Rennboot</button>
     <button id="bSound" aria-pressed="false">Ton aus</button>
     <button id="bPacer">Tempoboot</button>
@@ -143,6 +151,7 @@
 
   <div id="countdown" aria-live="assertive" hidden></div>
   <div id="toast" role="status" hidden></div>
+  <div id="sprech" aria-live="polite" hidden></div>
 </div>
 
 <a id="osm" href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener" hidden>Kartendaten © OpenStreetMap-Mitwirkende</a>

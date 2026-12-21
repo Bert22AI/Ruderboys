@@ -4,8 +4,10 @@
 import * as THREE from 'three';
 import { Water } from 'three/addons/objects/Water.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { Gags } from './gags.js';
 import { C, hash, noise, fbm, random, tinted, box, rough, signTexture, flat } from './formen.js';
 import { Lake, lakeInfo } from './see.js';
+import { ANIME } from './anime.js';
 
 export const THEMES = {
   morgen: {
@@ -133,6 +135,7 @@ export class World {
     const crown = (r, x, y, z, color) => tinted(rough(new THREE.IcosahedronGeometry(r, 0), 0.25).translate(x, y, z), color, (c, vy) => c.multiplyScalar(0.72 + (vy - y + r) / (2 * r) * 0.5));
     this.geo.leafyFar = mergeGeometries([tinted(new THREE.CylinderGeometry(0.16, 0.28, 3.4, 4).translate(0, 1.6, 0), '#6b5640'), crown(2.3, 0, 4.5, 0, '#6f8f3f'), crown(1.6, 0.6, 5.9, 0.3, '#7f9f48')]);
     this.trees = { ...this.geo, mat: this.mat, detailLayer: DETAIL_LAYER };
+    this.gags = new Gags(this.mat, DETAIL_LAYER);
     this.start = this.#banner('START', false); this.finish = this.#banner('ZIEL', true);
     this.setRace(null);
   }
@@ -140,9 +143,9 @@ export class World {
   #sky() {
     this.skyMat = new THREE.ShaderMaterial({
       side: THREE.BackSide, depthWrite: false, fog: false,
-      uniforms: { top: { value: C() }, mid: { value: C() }, horizon: { value: C() }, sunColor: { value: C() }, cloud: { value: C() }, sunDir: { value: new THREE.Vector3() }, time: { value: 0 } },
+      uniforms: { top: { value: C() }, mid: { value: C() }, horizon: { value: C() }, sunColor: { value: C() }, cloud: { value: C() }, sunDir: { value: new THREE.Vector3() }, time: { value: 0 }, anime: ANIME },
       vertexShader: 'varying vec3 d; void main(){ d = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }',
-      fragmentShader: `varying vec3 d; uniform vec3 top, mid, horizon, sunColor, cloud, sunDir; uniform float time;
+      fragmentShader: `varying vec3 d; uniform vec3 top, mid, horizon, sunColor, cloud, sunDir; uniform float time, anime;
         float h(vec2 p){ return fract(sin(dot(p, vec2(127.1,311.7))) * 43758.5453); }
         float n(vec2 p){ vec2 i=floor(p), f=fract(p); f=f*f*(3.0-2.0*f); return mix(mix(h(i),h(i+vec2(1,0)),f.x),mix(h(i+vec2(0,1)),h(i+vec2(1,1)),f.x),f.y); }
         float fbm(vec2 p){ float a=0.5,s=0.0; for(int i=0;i<5;i++){ s+=a*n(p); p=p*2.03+17.0; a*=0.5; } return s; }
@@ -156,6 +159,40 @@ export class World {
           float a = smoothstep(0.50, 0.80, band) * smoothstep(0.03, 0.22, y) * 0.8;
           c = mix(c, mix(cloud, sunColor, pow(s, 4.0) * 0.7) * (0.82 + 0.3 * band), a);
           c += sunColor * smoothstep(0.99935, 0.99965, s) * 5.0 * (1.0 - a * 0.7);
+          if (anime > 0.5) {
+            // Anime: kräftiges Blau, oben tief, am Horizont hell und dunstig
+            vec3 deep = mix(top, vec3(0.01, 0.07, 0.42), 0.6), hz = mix(horizon, vec3(0.85, 0.93, 1.0), 0.3);
+            vec3 k = mix(hz, mid, smoothstep(0.0, 0.15, y)); k = mix(k, deep, smoothstep(0.08, 0.6, y));
+            // große Quellwolken als Türme über dem Horizont (Winkel rundum, Höhe), oben flache Felder
+            float az = atan(v.z, v.x);
+            vec2 tp = vec2(az * 1.6 + time * 0.002, y * 3.2);
+            float sunAz = atan(sunDir.z, sunDir.x), side = sin(sunAz - az) > 0.0 ? -1.0 : 1.0;
+            float tw = fbm(tp) + 0.4 * fbm(tp * 2.6 + 3.0) + 0.18 * fbm(tp * 7.0 + 9.0);
+            float tower = tw - 0.6 - y * 0.95 + 0.12 * (1.0 - smoothstep(0.0, 0.1, y));
+            vec2 cp = v.xz / (y + 0.22) * 0.9 + vec2(time * 0.003, 0.0);
+            float f = fbm(cp * 0.9) + 0.35 * fbm(cp * 2.7 + 5.0);
+            float sheet = f - 0.95 - y * 0.2;
+            float heap = max(tower, sheet);
+            float body = smoothstep(0.0, 0.03, heap) * smoothstep(0.0, 0.03, y);
+            // beleuchtet, wo es zur Sonne hin (seitlich und nach oben) dünner wird
+            vec2 o = vec2(side * 0.12, 0.25);
+            float tw2 = fbm(tp + o) + 0.4 * fbm((tp + o) * 2.6 + 3.0) + 0.18 * fbm((tp + o) * 7.0 + 9.0);
+            float lit = tower > sheet ? clamp((tw - tw2) * 6.0 + 0.45, 0.0, 1.0) : 0.8;
+            lit = smoothstep(0.0, 1.0, lit); lit = mix(lit, floor(lit * 3.0 + 0.5) / 3.0, 0.75);       // gemalte Stufen
+            vec3 shade = mix(vec3(0.42, 0.48, 0.74), mid, 0.25), light = mix(vec3(1.0, 0.98, 0.95), sunColor, 0.35) * 1.15;
+            vec3 cc = mix(shade, light, lit);
+            cc = mix(cc, mix(sunColor, vec3(1.0, 0.72, 0.7), 0.45) * 1.15, (1.0 - smoothstep(0.0, 0.05, heap)) * 0.55); // warmer Saum
+            k = mix(k, cc, body);
+            // kleine Schäfchenwolken weit oben
+            float fleck = smoothstep(0.72, 0.76, fbm(cp * 6.0 + 11.0)) * smoothstep(0.25, 0.5, y) * (1.0 - body);
+            k = mix(k, vec3(1.0), fleck * 0.85);
+            // Sonnenstern mit Strahlen
+            vec3 tx = normalize(cross(sunDir, vec3(0.0, 1.0, 0.0)) + 1e-4), ty = cross(tx, sunDir);
+            float ang = atan(dot(v, ty), dot(v, tx)), dist = acos(clamp(s, -1.0, 1.0));
+            float rays = pow(abs(cos(ang * 3.0)), 60.0) * exp(-dist * 7.0) + pow(abs(cos(ang * 3.0 + 0.52)), 90.0) * exp(-dist * 12.0) * 0.6;
+            k += sunColor * (exp(-dist * 40.0) * 2.5 + exp(-dist * 9.0) * 0.35 + rays * 1.4) * (1.0 - body * 0.8);
+            c = k;
+          }
           gl_FragColor = vec4(c, 1.0);
           #include <tonemapping_fragment>
           #include <colorspace_fragment>
@@ -174,9 +211,17 @@ export class World {
     });
     const m = this.water.material;
     m.uniforms.size.value = 13;
-    m.uniforms.offset = { value: new THREE.Vector2() };
+    m.uniforms.offset = { value: new THREE.Vector2() }; m.uniforms.anime = ANIME;
     m.fragmentShader = 'uniform vec2 offset;\n' + m.fragmentShader.replace('worldPosition.xz * size', '( worldPosition.xz + offset ) * size')
-      .replace('( 0.001 + 1.0 / distance )', '( 0.004 + 1.0 / ( distance + 7.0 ) )');
+      .replace('( 0.001 + 1.0 / distance )', '( 0.004 + 1.0 / ( distance + 7.0 ) )')
+      .replace('uniform vec3 waterColor;', 'uniform vec3 waterColor; uniform float anime;')
+      // Anime: klares, leuchtendes Wasser mit Glitzerpunkten in Richtung Sonne
+      .replace('vec3 outgoingLight = albedo;', `vec3 outgoingLight = albedo;
+        if (anime > 0.5) {
+          outgoingLight = mix(albedo, reflectionSample, 0.25) * 1.05 + waterColor * 0.6;
+          float glint = pow(max(dot(eyeDirection, normalize(reflect(-sunDirection, surfaceNormal))), 0.0), 600.0);
+          outgoingLight += sunColor * smoothstep(0.25, 0.6, glint) * 3.0;
+        }`);
     this.water.rotation.x = -Math.PI / 2;
     this.scene.add(this.water);
   }
@@ -293,16 +338,36 @@ export class World {
   // key: ein See aus see.js oder sonst der Bergsee
   setLake(key) {
     if ((this.lake?.key ?? 'bergsee') === key) return;
-    this.lake?.dispose(); this.lake = null;
+    this.lake?.dispose(); this.lake = null; this.lakeOwn?.forEach((o) => o.dispose()); this.lakeOwn = null;
     for (const c of this.chunks.values()) { c.group.removeFromParent(); c.own.forEach((o) => o.dispose()); }
     this.chunks.clear(); this.lastMe = null;
-    if (lakeInfo[key]) { this.lake = new Lake(key, this.trees); this.scene.add(this.lake.group); }
+    if (lakeInfo[key]) { this.lake = new Lake(key, this.trees); this.scene.add(this.lake.group); this.#lakeGags(this.lake); }
     const l = this.lake;
     this.buoys.visible = !l;
     this.ridges.forEach((r, i) => { r.m.visible = !l || i > 0; r.m.scale.y = l ? l.hills * [0, 1, 1.3][i] : 1; r.m.position.set(0, 0, 0); });
     for (const b of [this.start, this.finish]) { b.position.set(0, 0, 0); b.rotation.y = 0; b.scale.setScalar(1); }
     for (const p of this.puddles) p.m.visible = false;
     if (this.themeKey) this.setTheme(this.themeKey);
+  }
+
+  // Späße auf echten Seen, nur dort, wo genug Wasser oder Ufer ist
+  #lakeGags(l) {
+    const p = { x: 0, z: 0, yaw: 0 }, own = [], wet = (lane, d) => (l.pose(d, lane, p), l.field.at(p.x, p.z) < -4);
+    const step = Math.max(150, Math.min(330, l.lap / 4));
+    for (let d = 100, i = 0; d < l.lap - 100; d += step, i++) {
+      const side = hash(i, 1) < 0.5 ? -1 : 1, out = side > 0 ? 7.5 : -0.5;
+      if (i % 2 === 0) {
+        const lane = [1.6, 1.1, 0.7].map((k) => out + side * k).find((x) => wet(x, d));
+        if (lane != null && wet(lane, d)) { const a = this.gags.angler(i, l.group); a.position.set(p.x, 0, p.z); a.rotation.y = p.yaw + (side > 0 ? 0 : Math.PI); }
+      } else if (wet(out + side * 0.6, d + 60)) this.gags.crate(i, l.group).position.set(p.x, 0, p.z);
+      for (let k = 1; k < 30; k++) { // Schild: erste trockene Stelle neben dem Kurs
+        l.pose(d + 150, out + side * k * 0.5, p);
+        const f = l.field.at(p.x, p.z);
+        if (f > 1 && f < 5) { const sg = this.gags.sign(i * 7 + 2, l.group, own); sg.position.set(p.x, l.ground(p.x, p.z) - 0.2, p.z); sg.rotation.y = p.yaw - side * Math.PI / 4; break; }
+        if (f > 5) break;
+      }
+    }
+    this.lakeOwn = own;
   }
 
   // Ort eines Bootes: Streckenmeter d, Bahn lane, eigene Position me
@@ -378,6 +443,16 @@ export class World {
       }
     }
     if (((k % 6) + 6) % 6 === 3) add(this.geo.bridge).position.z = -125;
+    // Späße: Angler im Kahn, treibende Bierkiste, Schild am Ufer
+    if (k >= 0) {
+      const s = rnd() < 0.5 ? -1 : 1, d = base + 30 + rnd() * 190;
+      if (rnd() < 0.55) { const a = this.gags.angler(k, group); a.position.set(s * (37 + rnd() * 2), 0, -(d - base)); a.rotation.y = s > 0 ? 0 : Math.PI; }
+      if (rnd() < 0.5) this.gags.crate(k * 3 + 1, group).position.set(-s * (31 + rnd() * 2), 0, -(rnd() * CHUNK));
+      if (rnd() < 0.45) {
+        const sd = base + 20 + rnd() * 210, side = rnd() < 0.5 ? -1 : 1, sg = this.gags.sign(k * 7 + 2, group, own);
+        sg.position.set(side * (shore(sd, side) + 1.5), height(sd, side, 1.5) - 0.2, -(sd - base)); sg.rotation.y = -side * Math.PI / 4;
+      }
+    }
     this.scene.add(group);
     return { group, own };
   }
@@ -394,6 +469,7 @@ export class World {
     w.time.value = this.#time * 0.45;
     this.skyMat.uniforms.time.value = this.#time;
     this.sun.target.position.set(at.x, 0, at.z + 0.5); this.sun.position.copy(this.sunDir).multiplyScalar(30).add(this.sun.target.position);
+    this.gags.update(this.#time, at);
     this.birds.forEach((b, i) => {
       const u = b.userData, a = this.#time * u.v + u.o, p = b.geometry.attributes.position;
       b.position.set(Math.cos(a) * u.r, u.h, Math.sin(a) * u.r + 50); b.rotation.y = -a + Math.PI;
