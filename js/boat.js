@@ -23,6 +23,7 @@ const UP = new THREE.Vector3(0, 1, 0);
 const DRV = { bq: new THREE.Quaternion(), pq: new THREE.Quaternion(), q: new THREE.Quaternion(), d: new THREE.Vector3(), x: new THREE.Vector3(), y: new THREE.Vector3(), z: new THREE.Vector3(), m: new THREE.Matrix4(),
   up: new THREE.Vector3(0, 1, 0), down: new THREE.Vector3(0, -1, 0), lean: new THREE.Vector3(), o: new THREE.Vector3(), e: new THREE.Vector3(), nk: new THREE.Vector3(0, 0.6, 0.15), hd: new THREE.Vector3(0, 1, 0.12), ax: new THREE.Vector3(1, 0, 0) };
 const FOOT_A = new THREE.Vector3(0, Math.cos(0.7), Math.sin(0.7)), FOOT_N = new THREE.Vector3(0, Math.sin(0.7), -Math.cos(0.7)); // Stemmbrett
+const GRIP_IN = 0.035; // Hand so weit vor, dass der Griff mitten in der Faust liegt
 const PALM0 = new THREE.Vector3(0.07, -0.02, 0);
 const INBOARD = 0.72; // Ruder innen kurz genug, dass sich die Griffe nicht überkreuzen
 const ss = THREE.MathUtils.smoothstep;
@@ -304,7 +305,7 @@ export class Boat {
       // Hand von oben um den Griff: Handrücken oben, Finger nach vorn und um den Griff gekrümmt.
       // Die Faust sitzt genau auf dem Griff: Abstand Handgelenk-Faust ist in Handrichtung immer gleich.
       const sh = loc(side + 'UpperArm'), grip = l.hand, fwd = grip.clone().sub(sh).setY(0).normalize(), cr = fwd.clone().cross(up);
-      const o = this.rider.palm?.[side] ?? PALM0, wrist = grip.clone().addScaledVector(fwd, -o.x).addScaledVector(up, -o.y).addScaledVector(cr, -o.z);
+      const o = this.rider.palm?.[side] ?? PALM0, wrist = grip.clone().addScaledVector(fwd, GRIP_IN - o.x).addScaledVector(up, -o.y).addScaledVector(cr, -o.z);
       const elbow = ik(sh, wrist, L.upper * sc, L.fore * sc, V3(s * 0.8, -0.7, -0.4));
       aim(side + 'UpperArm', sh, elbow, arm); aim(side + 'LowerArm', elbow, wrist, arm);
       orient(side + 'Hand', fwd.clone().multiplyScalar(s), up);
