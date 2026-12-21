@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { ANIME, AnimePass } from './anime.js';
 import { PM5, SimErg, speedToWatts } from './erg.js';
 import { Room, newCode, cleanCode, newId, FIGURES } from './room.js';
-import { Boat, HEAD_LAYER, loadRider } from './boat.js';
+import { Boat, HEAD_LAYER, EGO_LAYER, loadRider } from './boat.js';
 import { LOOKS } from './figur.js';
 const lookFor = (m, seed) => LOOKS[m.figur] || LOOKS[FIGURES[seed % FIGURES.length]];
 const FIGURE_NAMES = { blau: 'Blau', rot: 'Rot', gruen: 'Grün', orange: 'Orange mit Kappe', lila: 'Lila', tuerkis: 'Türkis mit Locken' };
@@ -132,6 +132,7 @@ function upsertBoat(m) {
     b.model?.dispose();
     const seed = [...m.id].reduce((a, c) => (a * 31 + c.charCodeAt(0)) >>> 0, 7);
     b.model = new Boat(m.color, seed, m.craft, lookFor(m, seed));
+    b.model.own = m.id === me.id;
     b.model.onSplash = (drive, blades) => {
       const g = b.model.group;
       if (g.position.distanceTo(origin) > 120) return;
@@ -567,7 +568,8 @@ function aimCamera(dt, time, model) {
   // Gerechnet wird relativ zum Boot, danach mitgedreht und an seinen Ort geschoben.
   eye.applyAxisAngle(UP, home.yaw).add(origin); dir.applyAxisAngle(UP, home.yaw);
   camera.position.copy(eye); camera.lookAt(aim.copy(eye).add(dir));
-  if (view === 'ego' && !lobby) camera.layers.disable(HEAD_LAYER); else camera.layers.enable(HEAD_LAYER);
+  const ego = view === 'ego' && !lobby;
+  camera.layers[ego ? 'disable' : 'enable'](HEAD_LAYER); camera.layers[ego ? 'enable' : 'disable'](EGO_LAYER);
   camera.updateProjectionMatrix();
 }
 

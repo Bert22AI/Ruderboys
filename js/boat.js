@@ -16,6 +16,7 @@ const V3 = (x, y, z) => new THREE.Vector3(x, y, z);
 const FINGERS = ['Thumb', 'Index', 'Middle', 'Ring', 'Little'];
 
 export const HEAD_LAYER = 1; // Kopf: in der Ego-Sicht ausgeblendet
+export const EGO_LAYER = 9;  // Körper der eigenen Anime-Figur ohne Kopf: nur in der Ego-Sicht
 const HOLD = 0.97;           // Auslage, kurz vor dem Wasserfassen
 const DRIVE = 0.38;          // Anteil des Durchzugs am Schlag
 const UP = new THREE.Vector3(0, 1, 0);
@@ -218,8 +219,9 @@ export class Boat {
     const vrm = (await loader.parseAsync(riderFile.slice(0), '')).userData.vrm; VRMUtils.rotateVRM0(vrm);
     if (this.disposed) { VRMUtils.deepDispose(vrm.scene); return; }
     vrm.scene.updateMatrixWorld(true);
-    applyLook(vrm, this.look, HEAD_LAYER);
-    vrm.firstPerson?.setup({ firstPersonOnlyLayer: 9, thirdPersonOnlyLayer: HEAD_LAYER }); // Gesicht und Haare nicht in der Ego-Sicht
+    applyLook(vrm, this.look, this.own ? HEAD_LAYER : 0);
+    // Nur im eigenen Boot: in der Ego-Sicht Gesicht und Haare weglassen, Arme und Hände bleiben
+    if (this.own) vrm.firstPerson?.setup({ firstPersonOnlyLayer: EGO_LAYER, thirdPersonOnlyLayer: HEAD_LAYER });
     vrm.scene.traverse((o) => { if (o.isMesh) { o.frustumCulled = false; o.castShadow = true; } });
     const bone = (n) => vrm.humanoid.getNormalizedBoneNode(n), wp = (n) => bone(n).getWorldPosition(new THREE.Vector3());
     vrm.scene.updateMatrixWorld(true);
@@ -294,7 +296,8 @@ export class Boat {
       aim(side + 'UpperLeg', hipP, knee, down); aim(side + 'LowerLeg', knee, ankle, down);
       orient(side + 'Foot', V3(1, 0, 0), normal);
       // Hand von oben um den Griff: Handrücken oben, Finger nach vorn und um den Griff gekrümmt
-      const sh = loc(side + 'UpperArm'), grip = l.hand.clone().add(V3(-s * 0.03, 0, 0));
+      const sh = loc(side + 'UpperArm'), grip = l.hand.clone(), cross = 1 - ss(Math.abs(grip.x), 0.04, 0.2);
+      grip.x = s * Math.max(s * grip.x - 0.03, 0.06); grip.y += (s > 0 ? 0.045 : -0.01) * cross; // links über rechts, wie beim Skullen
       const fwd = grip.clone().sub(sh).setY(0).normalize();
       const wrist = grip.clone().addScaledVector(fwd, -handL * 0.8).add(V3(0, 0.022, 0));
       const elbow = ik(sh, wrist, L.upper * sc, L.fore * sc, V3(s * 0.8, -0.7, -0.4));
@@ -362,7 +365,7 @@ export class Boat {
     this.neckMesh.position.set(0, this.neck.y + 0.06, this.neck.z + Math.sin(lean) * 0.06);
     this.head.position.set(0, this.neck.y + 0.2, this.neck.z + Math.sin(lean) * 0.13 + 0.015);
 
-    const handleZ = this.neck.z + mix(0.5, 0.13, arms);
+    const handleZ = this.neck.z + mix(0.5, this.rider ? 0.25 : 0.13, arms); // Anime-Figur hat einen dickeren Oberkörper
     const sin = THREE.MathUtils.clamp(handleZ / 0.88, -0.6, 0.92), cos = Math.sqrt(1 - sin * sin);
     const bladeY = mix(0.13, -0.1, wet);
     const X = new THREE.Vector3(), Y = new THREE.Vector3(), Z = new THREE.Vector3();
