@@ -42,7 +42,10 @@ const TAG_LAYER = 2; // Namensschilder: nicht in der Wasserspiegelung
 camera.layers.enable(TAG_LAYER); camera.layers.enable(DETAIL_LAYER); mirrorCam.layers.enable(TAG_LAYER);
 const world = new World(scene);
 const animePass = new AnimePass();
-let quality = Math.min(devicePixelRatio, 1.75);
+// Leise zeichnet weniger Bilder und Bildpunkte, damit der Lüfter ruhig bleibt.
+const POWER = { leise: { name: 'Leise', fps: 30, sharp: 1.25, slow: 1 / 24 }, fluessig: { name: 'Flüssig', fps: 60, sharp: 1.75, slow: 1 / 38 } };
+let power = store.get('power', 'leise'); if (!Object.hasOwn(POWER, power)) power = 'leise';
+let quality = Math.min(devicePixelRatio, POWER[power].sharp);
 
 const mirrorRT = new THREE.WebGLRenderTarget(16, 16, { type: THREE.HalfFloatType, samples: 4 });
 const mirrorScene = new THREE.Scene(), mirrorOrtho = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
@@ -577,6 +580,7 @@ function aimCamera(dt, time, model) {
 let last = performance.now(), hudAt = 0, mirrorTurn = false, slow = 0, frames = 0, lobbyMe = 0;
 function frame(now) {
   requestAnimationFrame(frame);
+  if (now - last < 1000 / POWER[power].fps - 4) return; // schnelle Bildschirme melden sich öfter, als wir zeichnen wollen
   const raw = (now - last) / 1000, dt = Math.min(raw, 0.1); last = now;
   const time = now / 1000;
   const mine = boats.get(me.id) || boats.values().next().value;
@@ -589,7 +593,7 @@ function frame(now) {
     const g = b.model.group;
     world.pose(b.track.pos, b.member.lane, pos, spot);
     g.position.set(spot.x, 0, spot.z); g.rotation.y = spot.yaw;
-    const gap = g.position.distanceTo(origin); g.visible = !!world.lake || gap < 700;
+    const gap = g.position.distanceTo(origin); g.visible = !!world.lake || gap < 700; b.model.setDistance(b === mine ? 0 : gap);
     b.model.update(dt, lobby ? 3.6 : b.track.v, time + (b.member.lane ?? 0));
     if (b.tag) b.tag.sprite.position.copy(g.position).sub(origin).clampLength(0, 700).add(origin).setY(1.75 + Math.min(gap, 700) * 0.012);
   }
@@ -622,7 +626,7 @@ function frame(now) {
   }
 
   // Bei zu wenig Bildern pro Sekunde die Auflösung senken.
-  if (raw < 0.12) { slow += raw; if (++frames === 90) { if (slow / 90 > 1 / 38 && quality > 0.7) { quality = Math.max(0.7, quality * 0.8); resize(); } slow = frames = 0; } }
+  if (raw < 0.12) { slow += raw; if (++frames === 90) { if (slow / 90 > POWER[power].slow && quality > 0.7) { quality = Math.max(0.7, quality * 0.8); resize(); } slow = frames = 0; } }
 }
 
 function lobbyScene() {
@@ -694,6 +698,10 @@ function applyView() { $('bView').textContent = `Ansicht: ${VIEWS[view]}`; $('mi
 const STYLES = { anime: 'Anime', natur: 'Natur' };
 let style = store.get('style', 'anime'); if (!STYLES[style]) style = 'anime';
 function applyStyle() { ANIME.value = style === 'anime' ? 1 : 0; $('bStyle').textContent = `Stil: ${STYLES[style]}`; store.set('style', style); }
+function applyPower() {
+  quality = Math.min(devicePixelRatio, POWER[power].sharp); slow = frames = 0; resize();
+  $('bPower').textContent = `Grafik: ${POWER[power].name}`; store.set('power', power);
+}
 function applyTheme() { world.setTheme(theme); renderer.toneMappingExposure = world.theme.exposure; $('bTheme').textContent = `Licht: ${THEMES[theme].name}`; store.set('theme', theme); }
 function applySound() { $('bSound').textContent = sound.on ? 'Ton an' : 'Ton aus'; $('bSound').setAttribute('aria-pressed', sound.on); store.set('sound', sound.on); }
 const cycle = (obj, key) => { const k = Object.keys(obj); return k[(k.indexOf(key) + 1) % k.length]; };
@@ -819,6 +827,7 @@ $('copy').onclick = async () => {
 };
 $('bView').onclick = () => { view = cycle(VIEWS, view); applyView(); };
 $('bStyle').onclick = () => { style = cycle(STYLES, style); applyStyle(); };
+$('bPower').onclick = () => { power = cycle(POWER, power); applyPower(); };
 $('bCraft').onclick = () => setCraft(cycle(CRAFTS, me.craft));
 $('bTheme').onclick = () => { theme = cycle(THEMES, theme); applyTheme(); };
 $('bSound').onclick = () => { sound.on = !sound.on; applySound(); sound.beep(660, 0.15); };
@@ -838,6 +847,7 @@ addEventListener('keydown', (e) => {
   if (e.key === 'v') $('bView').click();
   if (e.key === 'l') $('bTheme').click();
   if (e.key === 's') $('bStyle').click();
+  if (e.key === 'g') $('bPower').click();
 });
 // Knöpfe ausblenden, solange niemand die Maus oder den Bildschirm berührt.
 let idleTimer;
@@ -846,6 +856,6 @@ for (const t of ['pointermove', 'pointerdown', 'keydown', 'focusin']) addEventLi
 addEventListener('pagehide', () => { keepTraining(); room?.leave(); });
 
 await loadRider('models/ernie.vrm');
-applyStyle(); applyTheme(); applyView(); applySound(); showDevice(); useLake(lake); setCraft(me.craft); drawCrafts();
+applyStyle(); applyPower(); applyTheme(); applyView(); applySound(); showDevice(); useLake(lake); setCraft(me.craft); drawCrafts();
 document.fonts?.load('700 20px "Barlow Condensed"');
 requestAnimationFrame(frame);

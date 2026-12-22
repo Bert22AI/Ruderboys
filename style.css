@@ -178,7 +178,7 @@ dialog .link { margin-right: 18px; }
   #hud #metrics section { justify-content: space-between; padding-block: 8px; }
   #tools { width: auto; left: 12px; bottom: 206px; grid-template-columns: repeat(3, 1fr); }
   #tools button { padding: 5px 6px; min-height: 40px; font-size: 14px; }
-  #demoCtl { bottom: 352px; left: auto; right: 12px; }
+  #demoCtl { bottom: 418px; left: auto; right: 12px; }
   .picks { gap: 8px; grid-template-columns: 1fr; }
   .pick summary { padding: 6px 12px 6px 6px; min-height: 54px; }
   .pick summary canvas { width: 46px; height: 34px; }

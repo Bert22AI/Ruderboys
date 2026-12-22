@@ -33,6 +33,7 @@ Browser-App zum gemeinsamen Rudern mit Concept2 PM5. Oberfläche, Kommentare und
 - Auf jeder Bahn zählen gleich viele Meter. Gefährte ändern nur das Aussehen.
 - Der Hinweis „© OpenStreetMap-Mitwirkende“ muss bei echten Seen sichtbar bleiben.
 - Ziel sind 60 Bilder pro Sekunde auf einfacher Notebook-Grafik. Wasserspiegelung und Rückspiegel zeichnen die Szene mehrfach.
+- Knopf „Grafik“ (Taste G, `POWER` in `main.js`): „Leise“ ist voreingestellt und zeichnet 30 Bilder pro Sekunde bei geringerer Schärfe, damit Lüfter und Akku geschont werden, „Flüssig“ 60. Boote ab etwa 95 m Abstand bekommen die einfache Figur, Schatten werfen nur Boote unter 14 m (`setDistance` in `boat.js`).
 
 ## Vor dem Hochladen prüfen
 

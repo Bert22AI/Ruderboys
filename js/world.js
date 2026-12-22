@@ -206,7 +206,7 @@ export class World {
 
   #water() {
     this.water = new Water(new THREE.PlaneGeometry(7000, 7000), {
-      textureWidth: 640, textureHeight: 640, waterNormals: waterNormals(),
+      textureWidth: 512, textureHeight: 512, waterNormals: waterNormals(),
       sunDirection: new THREE.Vector3(), sunColor: 0xffffff, waterColor: 0x0, distortionScale: 0.75, fog: true,
     });
     const m = this.water.material;

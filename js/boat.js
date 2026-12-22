@@ -105,6 +105,8 @@ export class Boat {
   neck = new THREE.Vector3();
   blades = [new THREE.Vector3(), new THREE.Vector3()];
   onSplash = null;
+  shade = true;   // wirft Schatten
+  far = false;    // zu weit weg für die Anime-Figur
   free = false;   // rudert ohne Schlagmeldungen weiter (nur Startseite)
   #pending = 0;
   #go = false;    // Schlag gemeldet, Auslage darf in den Durchzug übergehen
@@ -228,7 +230,7 @@ export class Boat {
     applyLook(vrm, this.look, this.own ? HEAD_LAYER : 0);
     // Nur im eigenen Boot: in der Ego-Sicht Gesicht und Haare weglassen, Arme und Hände bleiben
     if (this.own) vrm.firstPerson?.setup({ firstPersonOnlyLayer: EGO_LAYER, thirdPersonOnlyLayer: HEAD_LAYER });
-    vrm.scene.traverse((o) => { if (o.isMesh) { o.frustumCulled = false; o.castShadow = true; } });
+    vrm.scene.traverse((o) => { if (o.isMesh) { o.frustumCulled = false; o.castShadow = this.shade; } });
     const bone = (n) => vrm.humanoid.getNormalizedBoneNode(n), wp = (n) => bone(n).getWorldPosition(new THREE.Vector3());
     vrm.scene.updateMatrixWorld(true);
     const leg = wp('leftUpperLeg').distanceTo(wp('leftLowerLeg')) + wp('leftLowerLeg').distanceTo(wp('leftFoot'));
@@ -257,9 +259,16 @@ export class Boat {
     this.pose();
   }
 
+  // Abstand zum eigenen Boot: Weit weg genügt die einfache Figur, und Schatten sind nur ganz in der Nähe zu sehen.
+  setDistance(gap) {
+    this.far = gap > (this.far ? 85 : 95);
+    const shade = gap < 14;
+    if (shade !== this.shade) { this.shade = shade; this.body.traverse((o) => { if (o.isMesh) o.castShadow = shade; }); }
+  }
+
   // Anime-Stil: VRoid-Figur, sonst die einfache Figur aus Grundformen
   #showRider() {
-    const on = !!ANIME.value;
+    const on = !!ANIME.value && !this.far;
     if (!this.rider || this.rider.shown === on) return;
     this.rider.shown = on; this.rider.vrm.scene.visible = on;
     for (const m of this.simple) m.visible = !on;
