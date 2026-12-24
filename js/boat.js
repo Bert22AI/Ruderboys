@@ -15,6 +15,21 @@ export async function loadRider(url) { try { riderFile = await (await fetch(url)
 const V3 = (x, y, z) => new THREE.Vector3(x, y, z);
 const FINGERS = ['Thumb', 'Index', 'Middle', 'Ring', 'Little'];
 
+// Haut unter der Kleidung weglassen: Bei stark gebeugten Knien und Hüften schaut sie sonst durch die Hose.
+// Sichtbar bleiben nur Hände, Hals und Kopf.
+function hideCoveredSkin(vrm) {
+  const keep = new Set();
+  for (const name of Object.keys(vrm.humanoid.humanBones)) if (/Hand|Thumb|Index|Middle|Ring|Little|neck|head/.test(name)) keep.add(vrm.humanoid.getRawBoneNode(name));
+  vrm.scene.traverse((o) => {
+    if (!o.isSkinnedMesh || ![].concat(o.material).some((m) => /Body_\d+_SKIN/.test(m.name)) || !o.geometry.index) return;
+    const g = o.geometry, si = g.attributes.skinIndex, sw = g.attributes.skinWeight, idx = g.index.array, bones = o.skeleton.bones;
+    const main = (v) => { let best = 0; for (let k = 1; k < 4; k++) if (sw.getComponent(v, k) > sw.getComponent(v, best)) best = k; return bones[si.getComponent(v, best)]; };
+    const out = [];
+    for (let t = 0; t < idx.length; t += 3) if (keep.has(main(idx[t])) || keep.has(main(idx[t + 1])) || keep.has(main(idx[t + 2]))) out.push(idx[t], idx[t + 1], idx[t + 2]);
+    g.setIndex(out); const n = g.groups.length; g.clearGroups(); for (let k = 0; k < n; k++) g.addGroup(0, out.length, k); // Haut und Umriss
+  });
+}
+
 export const HEAD_LAYER = 1; // Kopf: in der Ego-Sicht ausgeblendet
 export const EGO_LAYER = 9;  // Körper der eigenen Anime-Figur ohne Kopf: nur in der Ego-Sicht
 const HOLD = 0.97;           // Auslage, kurz vor dem Wasserfassen
@@ -228,6 +243,7 @@ export class Boat {
     if (this.disposed) { VRMUtils.deepDispose(vrm.scene); return; }
     vrm.scene.updateMatrixWorld(true);
     applyLook(vrm, this.look, this.own ? HEAD_LAYER : 0);
+    hideCoveredSkin(vrm);
     // Nur im eigenen Boot: in der Ego-Sicht Gesicht und Haare weglassen, Arme und Hände bleiben
     if (this.own) vrm.firstPerson?.setup({ firstPersonOnlyLayer: EGO_LAYER, thirdPersonOnlyLayer: HEAD_LAYER });
     vrm.scene.traverse((o) => { if (o.isMesh) { o.frustumCulled = false; o.castShadow = this.shade; } });
@@ -308,7 +324,7 @@ export class Boat {
       const side = i === 0 ? 'right' : 'left', s = i === 0 ? -1 : 1, arm = V3(s, 0, 0), L = lens[side];
       // Fuß flach aufs Stemmbrett: Sohle zeigt aufs Brett, Zehen am Brett entlang nach oben
       const ankle = V3(s * 0.1, 0.17, 0.61).addScaledVector(FOOT_N, 0.012 + ankleH).addScaledVector(FOOT_A, -0.05);
-      const hipP = loc(side + 'UpperLeg'), knee = ik(hipP, ankle, L.thigh * sc, L.shin * sc, V3(s * 0.22, 1, 0.3));
+      const hipP = loc(side + 'UpperLeg'), knee = ik(hipP, ankle, L.thigh * sc, L.shin * sc, V3(s * 0.75, 1, 0.3)); // Knie leicht nach außen, damit sie in der Auslage neben den Bauch kommen
       aim(side + 'UpperLeg', hipP, knee, down); aim(side + 'LowerLeg', knee, ankle, down);
       orient(side + 'Foot', T.ax, FOOT_N);
       // Hand von oben um den Griff: Handrücken oben, Finger nach vorn und um den Griff gekrümmt.
@@ -375,7 +391,7 @@ export class Boat {
     const wet = drive ? ss(u, 0, 0.08) * (1 - ss(u, 0.92, 1)) : 0;
     const feather = drive ? 0 : ss(u, 0, 0.12) * (1 - ss(u, 0.75, 0.95));
 
-    const hipZ = mix(0.06, -0.34, legs);
+    const hipZ = mix(this.rider ? 0 : 0.06, -0.34, legs); // Anime-Figur: Oberschenkel länger, nicht ganz so weit vorrollen
     const lean = mix(0.42, -0.36, back);
     this.hip.set(0, 0.2, hipZ);
     this.neck.set(0, 0.2 + 0.56 * Math.cos(lean), hipZ + 0.56 * Math.sin(lean));
