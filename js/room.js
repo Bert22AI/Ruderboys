@@ -5,6 +5,8 @@
 const PREFIX = 'bootshaus-rudern-';
 const ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 export const MAX_BOATS = 8;
+// Gemeinsamer Treffpunkt für alle. Beim Ausprobieren am eigenen PC ein anderer, damit Tests niemanden stören.
+export const MAIN_ROOM = /^(localhost|127\.|\[::1\])/.test(location.hostname) ? 'TREFFPUNKT-TEST' : 'TREFFPUNKT';
 export const FIGURES = ['blau', 'rot', 'gruen', 'orange', 'lila', 'tuerkis']; // Anime-Figuren, jede im Raum nur einmal
 
 export const newCode = () =>
@@ -26,6 +28,7 @@ const cleanMember = (m) => ({
   bot: !!m?.bot,
   demo: !!m?.demo,
   pos: num(m?.pos, -1e6, 1e6),
+  v: num(m?.v, 0, 12),
 });
 const cleanState = (s) => ({
   t: 's', id: text(s.id, 20),
@@ -40,7 +43,7 @@ const cleanRace = (r) => r && ({
 
 export class Room extends EventTarget {
   members = new Map();
-  #conns = new Map(); // nur beim Vermittler: Verbindung -> { ids, seen }
+  #conns = new Map(); // nur beim Vermittler: Verbindung -> { ids, seen, watch }
   #uplink = null;
   #peer = null;
   #left = false;
@@ -134,7 +137,7 @@ export class Room extends EventTarget {
     const now = performance.now();
     if (this.isHost) {
       for (const [c, info] of this.#conns) {
-        if (now - info.seen > 15000) { c.close(); this.#drop(c); } else if (c.open) c.send({ t: 'ping' });
+        if (now - info.seen > 15000) { c.close(); this.#drop(c); } else if (c.open) c.send(info.watch ? this.#welcome() : { t: 'ping' });
       }
     } else if (this.#uplink && now - this.seen > 15000) this.#retry(this.#gen, 'host-silent');
   }
@@ -199,8 +202,9 @@ export class Room extends EventTarget {
     };
     switch (msg.t) {
       case 'hello': {
-        if (Array.isArray(msg.list)) msg.list.slice(0, MAX_BOATS).forEach(add);
-        c.send({ t: 'welcome', members: [...this.members.values()].map((m) => ({ ...m, pos: this.mine.get(m.id)?.pos ?? m.pos })), race: this.#getRace(), lake: this.#getLake() });
+        info.watch = !!msg.watch; // schaut nur von der Startseite aus zu
+        if (!info.watch && Array.isArray(msg.list)) msg.list.slice(0, MAX_BOATS).forEach(add);
+        c.send(this.#welcome());
         break;
       }
       case 'add': { const m = add(msg.m); if (m) c.send({ t: 'member', m }); break; }
@@ -215,7 +219,8 @@ export class Room extends EventTarget {
   }
 
   #relay(msg, from) { const clean = this.#apply(msg); if (clean) this.#broadcast(clean, from); }
-  #broadcast(msg, except) { for (const c of this.#conns.keys()) if (c !== except && c.open) c.send(msg); }
+  #broadcast(msg, except) { for (const [c, info] of this.#conns) if (c !== except && c.open && !info.watch) c.send(msg); }
+  #welcome() { return { t: 'welcome', members: [...this.members.values()].map((m) => ({ ...m, pos: this.mine.get(m.id)?.pos ?? m.pos })), race: this.#getRace(), lake: this.#getLake() }; }
 
   // ---------- Teilnehmer ----------
   #fromHost(msg) {
@@ -249,7 +254,7 @@ export class Room extends EventTarget {
   #remove(id) { if (this.members.delete(id)) this.emit('bye', id); }
 
   #apply(msg) {
-    if (msg.t === 's') { const s = cleanState(msg), m = this.members.get(s.id); if (m) m.pos = s.p; this.emit('state', s); return s; }
+    if (msg.t === 's') { const s = cleanState(msg), m = this.members.get(s.id); if (m) { m.pos = s.p; m.v = s.v; } this.emit('state', s); return s; }
     if (msg.t === 'finish') {
       const f = { t: 'finish', id: text(msg.id, 20), race: text(msg.race, 20), ms: num(msg.ms, 0, 1e8) };
       this.emit('finish', f); return f;
@@ -262,7 +267,7 @@ export class Room extends EventTarget {
 
   #send(msg) { if (this.isHost) this.#broadcast(msg); else if (this.#uplink?.open) this.#uplink.send(msg); }
 
-  sendState(s) { this.#send({ t: 's', ...s }); }
+  sendState(s) { const m = this.members.get(s.id); if (m) m.v = s.v; this.#send({ t: 's', ...s }); }
   sendFinish(f) { this.#send({ t: 'finish', ...f }); }
   sendRace(race) { this.#send({ t: 'race', race }); this.emit('race', race); }
 
@@ -282,5 +287,60 @@ export class Room extends EventTarget {
     this.#left = true;
     clearInterval(this.timer);
     this.#peer?.destroy();
+  }
+}
+
+// Zuschauer für die Startseite: zeigt, wer im Raum ist, ohne selbst mitzufahren.
+// show bekommt { members, race, lake } oder null, wenn der Raum nicht erreichbar ist.
+export class Watch {
+  #peer = null;
+  #conn = null;
+  #timer = null;
+  #due = 0;        // spätestens dann neu nachsehen
+  #trying = false;
+
+  constructor(code, show) { this.code = code; this.show = show; }
+
+  start() {
+    if (this.#timer) return;
+    this.#timer = setInterval(() => { if (!document.hidden && performance.now() > this.#due) this.#look(); }, 1000);
+    this.#look();
+  }
+  stop() {
+    clearInterval(this.#timer); this.#timer = null; this.#trying = false;
+    const p = this.#peer; this.#peer = this.#conn = null; p?.destroy();
+  }
+
+  #wait(ms) { this.#due = performance.now() + ms; }
+  #look() {
+    if (!window.Peer) { this.#wait(8000); this.show(null); return; }
+    if (this.#trying) this.show(null); // letzter Versuch blieb ohne Antwort
+    this.#trying = true; this.#wait(15000);
+    const old = this.#conn; this.#conn = null; old?.close();
+    let peer = this.#peer;
+    if (peer && !peer.destroyed) {
+      if (peer.disconnected) peer.reconnect(); else if (peer.open) this.#connect(peer);
+      return;
+    }
+    peer = this.#peer = new window.Peer();
+    peer.on('open', () => { if (peer === this.#peer && !this.#conn?.open) this.#connect(peer); });
+    peer.on('error', (e) => {
+      if (peer !== this.#peer || this.#conn?.open) return;
+      this.#trying = false; this.#wait(8000);
+      if (e.type === 'peer-unavailable') this.show({ members: [], race: null, lake: '' }); // niemand da
+      else { this.#peer = null; peer.destroy(); this.show(null); }
+    });
+  }
+  #connect(peer) {
+    const c = (this.#conn = peer.connect(PREFIX + this.code, { reliable: true, serialization: 'json' }));
+    c.on('open', () => c.send({ t: 'hello', watch: true, list: [] }));
+    c.on('data', (msg) => {
+      if (c !== this.#conn || msg?.t !== 'welcome') return;
+      this.#trying = false; this.#wait(12000);
+      c.send({ t: 'ping' }); // sonst hält uns der Vermittler für verschwunden
+      this.show({ members: (Array.isArray(msg.members) ? msg.members : []).slice(0, MAX_BOATS).map(cleanMember), race: cleanRace(msg.race) || null, lake: text(msg.lake, 20) });
+    });
+    // Der Vermittler ist weg. Den anderen kurz Zeit lassen, zu übernehmen.
+    c.on('close', () => { if (c === this.#conn) { this.#conn = null; this.#trying = false; this.#wait(4000); } });
   }
 }

@@ -9,8 +9,11 @@
 Die App muss dafür einmal ins Internet, denn Bluetooth funktioniert im Browser nur über `https`:
 
 1. https://app.netlify.com/drop öffnen und diesen Ordner hineinziehen. Ein kostenloses Konto behält die Adresse dauerhaft.
-2. Die angezeigte Adresse öffnen, Namen eingeben, **Raum öffnen**.
-3. **Link kopieren** und verschicken. Der Link lässt sich jedes Mal wieder verwenden.
+2. Die angezeigte Adresse an alle schicken. Es ist immer dieselbe.
+3. Auf der Startseite steht oben, wer gerade auf dem Wasser ist. Namen eingeben und **Mitrudern** (oder **Losrudern**, wenn noch niemand da ist).
+
+
+Wer die Adresse kennt, sieht die Namen und kann mitfahren. Unter sich bleibt ihr mit **Eigener Raum mit Code**: Raum öffnen und den Link verschicken. Beim Ausprobieren auf dem eigenen PC gibt es einen getrennten Treffpunkt, dort triffst du die anderen nicht.
 
 Jeder andere Webspace mit `https` geht genauso, es sind nur normale Dateien.
 
@@ -54,7 +57,7 @@ Eingetragen werden Strecke, Zeit, Schlagzahl, Puls und jeder Schlag, als ein Tra
 | Steinbrücker Teich, Darmstadt | Rundkurs, rund 498 m |
 | Niedernberger See mit Honisch Beach | Rundkurs, rund 2.270 m |
 
-- Wer den Raum öffnet, wählt das Gewässer für alle.
+- Wer als Erstes losfährt, wählt das Gewässer für alle.
 - Ufer, Inseln, Wege, Wald und Häuser stammen aus OpenStreetMap. Höhen, Fassaden und einzelne Bäume sind teils geschätzt, Sprungturm, Strandbar und Leihboote sind frei gestaltet.
 - Das Boot steuert selbst. Auf jeder Bahn zählen gleich viele Meter, außen liegen ist also kein Nachteil.
 - Die Karte oben links zeigt alle Boote und deine Runde.
@@ -70,7 +73,7 @@ Rennboot, Gummiente, Luftmatratze, Einhorn oder Badewanne. Auswahl auf der Start
 - **Rennen:** Jeder im Raum kann starten. Alle beginnen gemeinsam bei null.
 - **Zur Gruppe aufschließen** erscheint beim freien Rudern, wenn du mehr als 60 m zurückliegst.
 - Die Knöpfe verschwinden nach sechs Sekunden und kommen bei Mausbewegung oder Berührung zurück.
-- Ein Raum fasst acht Boote, Tempoboote mitgezählt.
+- Am Treffpunkt und in jedem Raum ist Platz für acht Boote, Tempoboote mitgezählt.
 
 ## Technik
 

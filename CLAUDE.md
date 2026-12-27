@@ -12,7 +12,7 @@ Browser-App zum gemeinsamen Rudern mit Concept2 PM5. Oberfläche, Kommentare und
 
 - `js/main.js`: Ablauf, Anzeige, Kamera, Rennen, Startseite
 - `js/erg.js`: PM5 über Web Bluetooth (`PM5`) und Simulation (`SimErg`)
-- `js/room.js`: Räume über WebRTC. Wer zuerst da ist, vermittelt; fällt er weg, übernimmt ein anderer. Höchstens acht Boote.
+- `js/room.js`: Räume über WebRTC. Wer zuerst da ist, vermittelt; fällt er weg, übernimmt ein anderer. Höchstens acht Boote. Normal fahren alle am gemeinsamen Treffpunkt (`MAIN_ROOM`, lokal ein eigener zum Testen), Räume mit Code sind die Zusatzoption. `Watch` zeigt auf der Startseite, wer am Treffpunkt ist, ohne mitzufahren
 - `js/world.js`: Himmel, Wasser, Licht und die gerade Strecke „Bergsee“
 - `js/see.js`: echte Seen mit Rundkurs, `js/seen-daten.js`: erzeugte Kartendaten, nicht von Hand ändern
 - `js/boat.js`: Einer und Ruderer mit Animation, `js/gefaehrte.js`: Ente, Luftmatratze, Einhorn, Badewanne. Neue Gefährte in `CRAFTS` eintragen und in `buildCraft` bauen, die Auswahl ergänzt sich von selbst

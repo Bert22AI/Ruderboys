@@ -27,6 +27,12 @@
   <h1>Gemeinsam rudern</h1>
   <p class="lead">Jeder auf seinem Concept2, alle auf demselben See.</p>
 
+  <section id="online" aria-label="Wer ist online">
+    <strong id="onlineTitle"></strong>
+    <span id="onlineText" role="status"></span>
+    <ul id="onlineList"></ul>
+  </section>
+
   <form id="joinForm" autocomplete="off">
     <div class="row">
       <label class="grow">Dein Name
@@ -50,7 +56,7 @@
       </details>
       <details class="pick" name="pick">
         <summary><canvas width="132" height="96" aria-hidden="true"></canvas><span>Gewässer<b></b></span></summary>
-        <p>Wer den Raum öffnet, wählt für alle.</p>
+        <p>Wer als Erstes losfährt, wählt für alle.</p>
         <div id="lakes" role="radiogroup" aria-label="Gewässer"></div>
       </details>
     </div>
@@ -89,12 +95,15 @@
     <button type="button" class="link" id="demo">Ohne Rudergerät ausprobieren</button>
 
     <div class="actions">
+      <button class="primary" id="enter">Losrudern</button>
+    </div>
+    <button type="button" class="link" id="solo">Allein rudern</button>
+    <details id="ownRoom">
+      <summary>Eigener Raum mit Code</summary>
       <label>Raumcode
         <input id="code" maxlength="6" placeholder="Leer = neuer Raum" spellcheck="false">
       </label>
-      <button class="primary" id="enter">Raum öffnen</button>
-    </div>
-    <button type="button" class="link" id="solo">Allein rudern, ohne Raum</button>
+    </details>
   </form>
   <p id="lobbyError" role="alert"></p>
 </main>

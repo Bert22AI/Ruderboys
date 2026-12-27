@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { ANIME, AnimePass } from './anime.js';
 import { PM5, SimErg, speedToWatts } from './erg.js';
-import { Room, newCode, cleanCode, newId, FIGURES } from './room.js';
+import { Room, Watch, MAIN_ROOM, MAX_BOATS, newCode, cleanCode, newId, FIGURES } from './room.js';
 import { Boat, HEAD_LAYER, EGO_LAYER, loadRider } from './boat.js';
 import { LOOKS } from './figur.js';
 const lookFor = (m, seed) => LOOKS[m.figur] || LOOKS[FIGURES[seed % FIGURES.length]];
@@ -302,7 +302,7 @@ function enter(code) {
   me.name = $('name').value.trim() || 'Gast';
   store.set('name', me.name); store.set('color', me.color); store.set('figur', me.figur); wantedFigure = me.figur;
   for (const id of [...boats.keys()]) removeBoat(id);
-  lobby = false; race = null; world.setRace(null);
+  lobby = false; race = null; world.setRace(null); watch.stop();
   self.offset = 0; self.base = erg?.rowed ?? 0; self.prev = null; rowedStart.at = erg?.rowed ?? 0;
   me.lane = null; me.pos = 0; wake(); recorder.reset();
   Object.assign(train, { dist: 0, time: 0, last: null, done: false });
@@ -341,9 +341,10 @@ function enter(code) {
   on('botfull', (id) => { bots.get(id)?.sim.close(); bots.delete(id); toast('Alle acht Bahnen sind belegt'); });
   on('status', showStatus);
 
-  if (code) { history.replaceState(null, '', '#' + code); $('roomCode').textContent = code; room.enter(code); } else { history.replaceState(null, '', location.pathname); room.solo(); }
-  $('copy').hidden = !code;
-  if (!code) $('roomCode').textContent = 'Allein';
+  // Der gemeinsame Treffpunkt braucht keinen Code im Link, die normale Adresse genügt.
+  history.replaceState(null, '', code && code !== MAIN_ROOM ? '#' + code : location.pathname);
+  $('roomCode').textContent = !code ? 'Allein' : code === MAIN_ROOM ? 'Treffpunkt' : code; $('copy').hidden = !code;
+  if (code) room.enter(code); else room.solo();
   resize(); keepAwake();
   if (goal.kind !== 'frei') toast(`Dein Ziel: ${goalName()}. Viel Spaß!`);
 }
@@ -351,7 +352,7 @@ function enter(code) {
 let status = '';
 function showStatus(s) {
   status = s;
-  if (s === 'full') { leave(); showError('Dieser Raum ist voll, es passen acht Boote hinein.'); }
+  if (s === 'full') { leave(); showError('Alle acht Bahnen sind belegt. Versuche es später noch einmal oder öffne einen eigenen Raum.'); }
 }
 function statusText() {
   if (status === 'solo') return 'Nur du und deine Tempoboote';
@@ -369,7 +370,7 @@ function leave() {
   bots.clear(); race = null; world.setRace(null);
   for (const id of [...boats.keys()]) removeBoat(id);
   lobby = true; $('hud').hidden = true; $('countdown').hidden = true; $('goalDlg').close();
-  document.body.classList.add('in-lobby'); useLake(store.get('lake', 'bergsee')); lobbyScene(); showDevice(); logbook.offer();
+  document.body.classList.add('in-lobby'); useLake(store.get('lake', 'bergsee')); lobbyScene(); showDevice(); logbook.offer(); showOnline(undefined); watch.start();
 }
 
 function place(p) { self.offset = p; self.base = erg?.rowed ?? 0; self.prev = null; me.pos = p; boats.get(me.id)?.track.jump(p); }
@@ -809,13 +810,40 @@ for (const q of document.querySelectorAll('.quick')) {
 showGoal();
 $('goalEnd').onclick = () => { $('goalDlg').close(); leave(); };
 
-const updateEnter = () => ($('enter').textContent = cleanCode($('code').value) ? 'Raum betreten' : 'Raum öffnen');
-$('code').value = cleanCode(location.hash); $('code').oninput = updateEnter; updateEnter();
-addEventListener('hashchange', () => { if (lobby) { $('code').value = cleanCode(location.hash); updateEnter(); } });
+// ---------- Wer ist online? ----------
+// now: undefined = sehe noch nach, null = nicht erreichbar, sonst { members, race, lake }
+const setText = (el, t) => { if (el.textContent !== t) el.textContent = t; }; // Vorlesegeräte nur bei Änderungen stören
+function showOnline(now) {
+  const people = (now?.members || []).filter((m) => !m.bot && m.id !== me.id), n = people.length;
+  setText($('onlineTitle'), n ? (n === 1 ? '1 Person auf dem Wasser' : `${n} Leute auf dem Wasser`) : 'Wer ist auf dem Wasser?');
+  setText($('onlineText'), now === undefined ? 'Ich sehe nach …'
+    : now === null ? 'Das lässt sich gerade nicht feststellen. Losrudern kannst du trotzdem.'
+    : !n ? 'Gerade niemand. Fahr los, dann sehen dich die anderen hier.'
+    : `${Object.hasOwn(LAKE_NAMES, now.lake) ? `Gewässer: ${LAKE_NAMES[now.lake]}. ` : ''}${now.members.length >= MAX_BOATS ? 'Alle acht Bahnen sind belegt.' : now.race ? 'Gerade läuft ein Rennen.' : 'Du kannst einfach mitfahren.'}`);
+  $('onlineList').replaceChildren(...people.map((m) => {
+    const li = document.createElement('li'), img = document.createElement('img'), n = document.createElement('span'), s = document.createElement('small');
+    img.src = `models/figuren/${m.figur || FIGURES[0]}.png`; img.alt = ''; img.style.borderColor = m.color;
+    s.textContent = `${CRAFTS[craftKey(m.craft)]}, ${m.v > 0.8 ? `${pace(m.v)} /500 m` : 'macht Pause'}${m.demo ? ', Demo' : ''}`;
+    n.append(m.name, s); li.append(img, n); return li;
+  }));
+  updateEnter();
+}
+const watch = new Watch(MAIN_ROOM, (now) => { if (lobby) showOnline(now); });
+
+// Zugeklappt geht es zum gemeinsamen Treffpunkt, aufgeklappt in einen eigenen Raum.
+function updateEnter() {
+  const own = $('ownRoom').open;
+  $('online').hidden = own;
+  $('enter').textContent = own ? (cleanCode($('code').value) ? 'Raum betreten' : 'Raum öffnen') : $('onlineList').children.length ? 'Mitrudern' : 'Losrudern';
+}
+function readHash() { const c = cleanCode(location.hash); $('code').value = c; $('ownRoom').open = !!c; updateEnter(); }
+$('code').oninput = $('ownRoom').ontoggle = updateEnter; readHash();
+addEventListener('hashchange', () => { if (lobby) readHash(); });
 $('connect').onclick = $('bErg').onclick = connectPM5;
 $('demo').onclick = () => useErg(new SimErg());
 $('joinForm').onsubmit = (e) => {
   e.preventDefault();
+  if (!$('ownRoom').open) { showError(''); enter(MAIN_ROOM); return; }
   const typed = cleanCode($('code').value);
   if (typed && typed.length < 4) { showError('Ein Raumcode hat mindestens vier Zeichen.'); return; }
   showError(''); enter(typed || newCode());
@@ -853,7 +881,9 @@ addEventListener('keydown', (e) => {
 let idleTimer;
 const wake = () => { document.body.classList.remove('idle'); clearTimeout(idleTimer); idleTimer = setTimeout(() => document.body.classList.add('idle'), 6000); };
 for (const t of ['pointermove', 'pointerdown', 'keydown', 'focusin']) addEventListener(t, wake);
-addEventListener('pagehide', () => { keepTraining(); room?.leave(); });
+addEventListener('pagehide', () => { keepTraining(); room?.leave(); watch.stop(); });
+addEventListener('pageshow', (e) => { if (e.persisted && lobby) watch.start(); });
+showOnline(undefined); watch.start();
 
 await loadRider('models/ernie.vrm');
 applyStyle(); applyPower(); applyTheme(); applyView(); applySound(); showDevice(); useLake(lake); setCraft(me.craft); drawCrafts();
