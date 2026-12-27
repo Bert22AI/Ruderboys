@@ -126,15 +126,11 @@ export function buildCraft(key, color, add) {
     });
   } else if (key === 'badewanne') {
     const enamel = new THREE.MeshStandardMaterial({ color: '#fffdf8', roughness: 0.16 }), chrome = new THREE.MeshStandardMaterial({ color: '#dfe6ea', roughness: 0.14, metalness: 0.75 });
-    const gold = new THREE.MeshStandardMaterial({ color: '#e8b23a', roughness: 0.25, metalness: 0.45 }), yellow = rubber('#ffd21f'), beak = rubber('#f5821f');
-    put(tubShell(1, -0.1, false), team); put(tubShell(0.95, 0.02, true), enamel);
+    const yellow = rubber('#ffd21f'), beak = rubber('#f5821f');
+    put(tubShell(1, -0.28, false), team); // tief genug, um auch beim Schaukeln im Wasser zu liegen
+    put(tubShell(0.95, 0.02, true), enamel);
     put(new THREE.TubeGeometry(new Rim(), 90, 0.045, 12, true), enamel);
     put(new THREE.CircleGeometry(1, 44), new THREE.MeshStandardMaterial({ color: '#8fd3e6', roughness: 0.12 }), [0, 0.135, 0], [-Math.PI / 2, 0, 0], [0.53, 0.92, 1]);
-    // Löwenfüße
-    for (const s of [-1, 1]) for (const z of [-0.66, 0.66]) {
-      ball(gold, [s * 0.5, 0.11, z], [0.085, 0.1, 0.1]);
-      tube(gold, [[s * 0.52, 0.1, z], [s * 0.62, 0.04, z * 1.06], [s * 0.64, -0.06, z * 1.1]], 0.04);
-    }
     // Schaum am Innenrand, an zwei Stellen quillt er über
     for (let i = 0; i < 46; i++) {
       const t = (i / 46) * Math.PI * 2, p = tubRim(t, new THREE.Vector3()), k = 0.67 + hash(i, 1) * 0.08, r = 0.055 + hash(i, 2) * 0.04;

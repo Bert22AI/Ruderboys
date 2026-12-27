@@ -214,6 +214,10 @@ export class World {
     m.uniforms.offset = { value: new THREE.Vector2() }; m.uniforms.anime = ANIME;
     m.fragmentShader = 'uniform vec2 offset;\n' + m.fragmentShader.replace('worldPosition.xz * size', '( worldPosition.xz + offset ) * size')
       .replace('( 0.001 + 1.0 / distance )', '( 0.004 + 1.0 / ( distance + 7.0 ) )')
+      // Große, langsame Wellen würden das ganze Spiegelbild vom Boot wegschieben. Nur die kleinen kräuseln es.
+      .replace('vec4 getNoise(', 'vec2 slowTilt;\n vec4 getNoise(')
+      .replace(/vec4 noise = texture2D\( normalSampler, uv0 \)[\s\S]*?uv3 \);/, 'vec4 slow = texture2D( normalSampler, uv2 ) + texture2D( normalSampler, uv3 ); slowTilt = slow.xy * 0.5 - 0.5; vec4 noise = texture2D( normalSampler, uv0 ) + texture2D( normalSampler, uv1 ) + slow;')
+      .replace('distortion = surfaceNormal.xz *', 'distortion = ( surfaceNormal.xz - slowTilt * 1.5 ) *')
       .replace('uniform vec3 waterColor;', 'uniform vec3 waterColor; uniform float anime;')
       // Anime: klares, leuchtendes Wasser mit Glitzerpunkten in Richtung Sonne
       .replace('vec3 outgoingLight = albedo;', `vec3 outgoingLight = albedo;
